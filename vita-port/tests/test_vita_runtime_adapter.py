@@ -211,7 +211,7 @@ def main():
     assert_event_list(ns["_event_get"](), [(pg.KEYDOWN, pg.K_UP)])
     pg.event_queue[:] = [FakeEvent(pg.JOYHATMOTION, {"value": (0, 1)})]
     assert_event_list(ns["_event_get"](), [])
-    pg.event_queue[:] = [FakeEvent(pg.JOYAXISMOTION, {"axis": 1, "value": 0})]
+    pg.event_queue[:] = [FakeEvent(pg.CONTROLLERAXISMOTION, {"axis": 1, "value": 0})]
     assert_event_list(ns["_event_get"](), [])
     assert pg.key.get_pressed()[pg.K_UP]
     pg.event_queue[:] = [FakeEvent(pg.JOYHATMOTION, {"value": (0, 0)})]
