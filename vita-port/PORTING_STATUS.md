@@ -81,3 +81,6 @@ This diagnosis is supported by the upstream pygame_sdl2 display implementation, 
 
 
 The Vita window wrapper now makes exactly one native window-creation attempt. When SDL rejects it, the error is preserved in the boot log and the shim skips an immediate second window creation for the diagnostic panel, avoiding the Vita driver's single-window state hazard.
+
+
+The software-window path also needs SDL's Vita framebuffer fallback enabled. VitaSDK's packaged SDL2 disables the `CreateWindowFramebuffer`, `UpdateWindowFramebuffer`, and `DestroyWindowFramebuffer` callbacks, but pygame_sdl2 uses `SDL_GetWindowSurface()` when it runs without OpenGL. The native build now rebuilds the exact VitaSDK SDL2 release with those callbacks enabled, retains the native GXM renderer, verifies the source archive checksum, and adds a null-allocation guard to prevent an out-of-memory framebuffer from being dereferenced.
