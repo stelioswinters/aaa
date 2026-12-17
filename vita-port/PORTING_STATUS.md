@@ -84,3 +84,12 @@ The Vita window wrapper now makes exactly one native window-creation attempt. Wh
 
 
 The software-window path also needs SDL's Vita framebuffer fallback enabled. VitaSDK's packaged SDL2 disables the `CreateWindowFramebuffer`, `UpdateWindowFramebuffer`, and `DestroyWindowFramebuffer` callbacks, but pygame_sdl2 uses `SDL_GetWindowSurface()` when it runs without OpenGL. The native build now rebuilds the exact VitaSDK SDL2 release with those callbacks enabled, retains the native GXM renderer, verifies the source archive checksum, and adds a null-allocation guard to prevent an out-of-memory framebuffer from being dereferenced.
+
+
+## December 17, 2026 native Vita build #60
+
+GitHub Actions run #60 completed successfully from source commit `856fcf2df747c077dbc6ebe21af1186ccf4fb7e7`. The expanded host checks passed: whole-port Python compilation, Ruff undefined-name checks, NumPy compatibility, Vita runtime adapter, storage and pygame_sdl2 initialization regressions, launcher QA for all fourteen embedded games, and the deterministic collection stress suite with 193,570 targeted checks.
+
+The native build downloaded and checksum-verified SDL 2.32.8, compiled the patched Vita video and framebuffer sources, linked and installed the rebuilt `libSDL2.a`, built the Ren'Py Vita executable, created the Vita SELF `eboot.bin`, and passed final VPK integrity and required-file checks. The resulting build artifact is the first package in this line to include both the no-OpenGL software-window path and the rebuilt SDL software-framebuffer support.
+
+This verifies the native build and package, not physical hardware behavior. The user still needs one device launch confirmation before the hardware acceptance checklist can be marked complete.
