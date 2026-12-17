@@ -88,60 +88,91 @@ if not hasattr(pygame, "SYSTEM_CURSOR_ARROW"):
     pygame.SYSTEM_CURSOR_ARROW = 0
 pygame.mouse.set_cursor = lambda *args, **kwargs: None
 
-# Pygame 2 rounded-rectangle arguments are not implemented by pygame_sdl2.
-# Retain geometry and borders, with square corners on the compact UI.
+# Pygame_sdl2 lacks Pygame's optional rounded-rectangle argument and
+# exposes ellipse() as center plus radii. Keep the 1.9.15 drawing contract
+# while using its native accelerated circle and ellipse primitives.
 _raw_rect = pygame.draw.rect
-
-def _draw_rect(surface, color, rect, width=0, **kwargs):
-    for name in (
-        "border_radius", "border_top_left_radius", "border_top_right_radius",
-        "border_bottom_left_radius", "border_bottom_right_radius",
-    ):
-        kwargs.pop(name, None)
-    return _raw_rect(surface, color, rect, width)
-
-pygame.draw.rect = _draw_rect
-
-# pygame_sdl2's ellipse() accepts center/radii rather than the Pygame Rect
-# contract. Use a short polygon approximation for the small ellipse details.
+_raw_circle = pygame.draw.circle
+_raw_ellipse = pygame.draw.ellipse
 _raw_lines = pygame.draw.lines
 _raw_line = pygame.draw.line
 
-def _draw_ellipse(surface, color, rect, width=0):
-    x, y, w, h = [int(v) for v in rect]
-    if w <= 0 or h <= 0:
-        return pygame.Rect(x, y, 0, 0)
-    cx, cy = x + w / 2.0, y + h / 2.0
-    rx, ry = max(0.5, w / 2.0), max(0.5, h / 2.0)
-    if width == 0:
-        for row in range(y, y + h + 1):
-            dy = (row - cy) / ry
-            if abs(dy) <= 1:
-                half = rx * math.sqrt(max(0.0, 1.0 - dy * dy))
-                _raw_line(surface, color, (int(cx-half), row), (int(cx+half), row), 1)
-    else:
-        points = []
-        for i in range(49):
-            a = (2.0 * math.pi * i) / 48.0
-            points.append((int(round(cx + math.cos(a) * rx)), int(round(cy + math.sin(a) * ry))))
-        _raw_lines(surface, color, True, points, max(1, int(width)))
-    return pygame.Rect(x, y, w, h)
-
-pygame.draw.ellipse = _draw_ellipse
-
-# MergeABlock is the only cartridge using arcs. pygame_sdl2 leaves draw.arc
-# unimplemented, so approximate it with a smooth polyline.
 def _draw_arc(surface, color, rect, start_angle, stop_angle, width=1):
     x, y, w, h = [float(v) for v in rect]
-    cx, cy, rx, ry = x + w/2.0, y + h/2.0, w/2.0, h/2.0
+    cx, cy, rx, ry = x + w / 2.0, y + h / 2.0, w / 2.0, h / 2.0
     span = stop_angle - start_angle
     steps = max(8, min(96, int(abs(span) * max(rx, ry) / 5.0)))
     points = []
     for i in range(steps + 1):
         angle = start_angle + span * i / steps
-        points.append((int(round(cx + math.cos(angle) * rx)), int(round(cy - math.sin(angle) * ry))))
+        points.append((
+            int(round(cx + math.cos(angle) * rx)),
+            int(round(cy - math.sin(angle) * ry)),
+        ))
     return _raw_lines(surface, color, False, points, max(1, int(width)))
 
+def _draw_rect(surface, color, rect, width=0, **kwargs):
+    x, y, w, h = [int(v) for v in rect]
+    radius = kwargs.pop("border_radius", 0)
+    corner_radii = (
+        kwargs.pop("border_top_left_radius", 0),
+        kwargs.pop("border_top_right_radius", 0),
+        kwargs.pop("border_bottom_left_radius", 0),
+        kwargs.pop("border_bottom_right_radius", 0),
+    )
+    radius = max((int(radius or 0), *(int(r or 0) for r in corner_radii)))
+    if w <= 0 or h <= 0:
+        return pygame.Rect(x, y, 0, 0)
+    radius = max(0, min(radius, w // 2, h // 2))
+    if radius == 0:
+        return _raw_rect(surface, color, (x, y, w, h), width)
+
+    if int(width) <= 0:
+        # The union of two center rectangles and four native circles creates
+        # a true filled rounded rectangle without per-pixel Python drawing.
+        _raw_rect(surface, color, (x + radius, y, w - 2 * radius, h), 0)
+        _raw_rect(surface, color, (x, y + radius, w, h - 2 * radius), 0)
+        for cx, cy in (
+            (x + radius, y + radius),
+            (x + w - radius, y + radius),
+            (x + radius, y + h - radius),
+            (x + w - radius, y + h - radius),
+        ):
+            _raw_circle(surface, color, (cx, cy), radius, 0)
+        return pygame.Rect(x, y, w, h)
+
+    # Draw each nested border as four straight edges and four quarter arcs.
+    # This preserves the source game's rounded borders at every resolution.
+    for inset in range(max(1, int(width))):
+        xi, yi = x + inset, y + inset
+        wi, hi = w - 2 * inset, h - 2 * inset
+        if wi <= 0 or hi <= 0:
+            break
+        ri = max(0, min(radius - inset, wi // 2, hi // 2))
+        if ri == 0:
+            _raw_rect(surface, color, (xi, yi, wi, hi), 1)
+            break
+        _raw_line(surface, color, (xi + ri, yi), (xi + wi - ri, yi), 1)
+        _raw_line(surface, color, (xi + wi, yi + ri), (xi + wi, yi + hi - ri), 1)
+        _raw_line(surface, color, (xi + wi - ri, yi + hi), (xi + ri, yi + hi), 1)
+        _raw_line(surface, color, (xi, yi + hi - ri), (xi, yi + ri), 1)
+        _draw_arc(surface, color, (xi, yi, 2 * ri, 2 * ri), math.pi / 2, math.pi, 1)
+        _draw_arc(surface, color, (xi + wi - 2 * ri, yi, 2 * ri, 2 * ri), 0, math.pi / 2, 1)
+        _draw_arc(surface, color, (xi + wi - 2 * ri, yi + hi - 2 * ri, 2 * ri, 2 * ri), 3 * math.pi / 2, 2 * math.pi, 1)
+        _draw_arc(surface, color, (xi, yi + hi - 2 * ri, 2 * ri, 2 * ri), math.pi, 3 * math.pi / 2, 1)
+    return pygame.Rect(x, y, w, h)
+
+def _draw_ellipse(surface, color, rect, width=0):
+    x, y, w, h = [int(v) for v in rect]
+    if w <= 0 or h <= 0:
+        return pygame.Rect(x, y, 0, 0)
+    # Pygame uses a bounding Rect; pygame_sdl2's native primitive uses
+    # (center_x, center_y, radius_x, radius_y).
+    center = (x + w // 2, y + h // 2, max(1, w // 2), max(1, h // 2))
+    return _raw_ellipse(surface, color, center, width)
+
+pygame.draw.rect = _draw_rect
+pygame.draw.ellipse = _draw_ellipse
 pygame.draw.arc = _draw_arc
 
 # pygame_sdl2 exposes SDL's Uint16 audio format code (AUDIO_S16SYS)

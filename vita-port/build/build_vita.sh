@@ -24,13 +24,20 @@ s = s.replace(old, new).replace("make -j$(nproc)", "make -j2")
 needle = "make -j2"
 if needle not in s:
     raise SystemExit("Vita CPython build command not found")
-s = s.replace(
-    needle,
-    'sed -i -e "/^#define HAVE_GETPRIORITY /d" '
-    '-e "/^#define HAVE_SETPRIORITY /d" '
-    '-e "/^#define HAVE_BROKEN_NICE /d" pyconfig.h\\n' + needle,
-    1,
+patch_command = """python3 - <<'PATCH'
+from pathlib import Path
+config = Path("pyconfig.h")
+lines = config.read_text().splitlines()
+unsupported = (
+    "#define HAVE_GETPRIORITY ",
+    "#define HAVE_SETPRIORITY ",
+    "#define HAVE_BROKEN_NICE ",
+    "#define HAVE_NICE ",
 )
+config.write_text("\\n".join(line for line in lines if not line.startswith(unsupported)) + "\\n")
+PATCH
+make -j2"""
+s = s.replace(needle, patch_command, 1)
 p.write_text(s)
 
 # Vita's newlib does not expose the POSIX process-priority calls. They are
