@@ -465,6 +465,6 @@ for path in \
   }
 done
 test "$(stat -c %s "$ROOT/ArcadeBlock_Vita.vpk")" -gt 1000000
-sha256sum "$ROOT/ArcadeBlock_Vita.vpk" | tee "$ROOT/ArcadeBlock_Vita.sha256"
+sha256sum "$ROOT/ArcadeBlock_Vita.vpk" | awk '{print $1 "  ArcadeBlock_Vita.vpk"}' | tee "$ROOT/ArcadeBlock_Vita.sha256"
 du -h "$ROOT/ArcadeBlock_Vita.vpk"
 echo "VPK package verification passed."

@@ -184,6 +184,27 @@ def main():
     assert_event_list(ns["_event_get"](), [(pg.KEYUP, pg.K_RETURN)])
     assert not pg.key.get_pressed()[pg.K_RETURN]
 
+    # Separate controller-button and joystick-button event streams may
+    # describe the same physical button. Release only after both are up.
+    pg.event_queue[:] = [FakeEvent(pg.CONTROLLERBUTTONDOWN, {"button": pg.CONTROLLER_BUTTON_A})]
+    assert_event_list(ns["_event_get"](), [(pg.KEYDOWN, pg.K_RETURN)])
+    pg.event_queue[:] = [FakeEvent(pg.JOYBUTTONDOWN, {"button": 0})]
+    assert_event_list(ns["_event_get"](), [])
+    pg.event_queue[:] = [FakeEvent(pg.CONTROLLERBUTTONUP, {"button": pg.CONTROLLER_BUTTON_A})]
+    assert_event_list(ns["_event_get"](), [])
+    pg.event_queue[:] = [FakeEvent(pg.JOYBUTTONUP, {"button": 0})]
+    assert_event_list(ns["_event_get"](), [(pg.KEYUP, pg.K_RETURN)])
+
+    # A controller D-pad button and a joystick hat can overlap as well.
+    pg.event_queue[:] = [FakeEvent(pg.CONTROLLERBUTTONDOWN, {"button": pg.CONTROLLER_BUTTON_DPAD_UP})]
+    assert_event_list(ns["_event_get"](), [(pg.KEYDOWN, pg.K_UP)])
+    pg.event_queue[:] = [FakeEvent(pg.JOYHATMOTION, {"value": (0, 1)})]
+    assert_event_list(ns["_event_get"](), [])
+    pg.event_queue[:] = [FakeEvent(pg.CONTROLLERBUTTONUP, {"button": pg.CONTROLLER_BUTTON_DPAD_UP})]
+    assert_event_list(ns["_event_get"](), [])
+    pg.event_queue[:] = [FakeEvent(pg.JOYHATMOTION, {"value": (0, 0)})]
+    assert_event_list(ns["_event_get"](), [(pg.KEYUP, pg.K_UP)])
+
     # Analog-stick and hat directions are separate sources. Releasing one
     # cannot cancel a direction that remains held by the other.
     pg.event_queue[:] = [FakeEvent(pg.CONTROLLERAXISMOTION, {"axis": 1, "value": -20000})]

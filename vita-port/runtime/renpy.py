@@ -305,9 +305,22 @@ for _button, _key_name in (
     if _button_value is not None and _key_value is not None:
         _BUTTON_KEYS[int(_button_value)] = int(_key_value)
 
-_held_keys = set()
-_axis_keys = set()
+_controller_button_keys = set()
+_joystick_button_keys = set()
+_controller_axis_keys = set()
+_joystick_axis_keys = set()
 _hat_keys = set()
+
+def _active_keys():
+    return (_controller_button_keys | _joystick_button_keys |
+            _controller_axis_keys | _joystick_axis_keys | _hat_keys)
+
+def _append_key_transitions(events, previous, current):
+    for key in sorted(previous - current):
+        events.append(_key_event(pygame.KEYUP, key))
+    for key in sorted(current - previous):
+        events.append(_key_event(pygame.KEYDOWN, key))
+
 _original_event_get = pygame.event.get
 _original_key_get_pressed = pygame.key.get_pressed
 
@@ -315,8 +328,8 @@ class _PressedKeys:
     def __init__(self, native): self.native = native
     def __getitem__(self, key):
         key = int(key)
-        try: return bool(self.native[key]) or key in _held_keys or key in _axis_keys or key in _hat_keys
-        except Exception: return key in _held_keys or key in _axis_keys or key in _hat_keys
+        try: return bool(self.native[key]) or key in _active_keys()
+        except Exception: return key in _active_keys()
     def __len__(self):
         try: return len(self.native)
         except Exception: return 512
@@ -335,8 +348,9 @@ def _event_get(*args, **kwargs):
             key = _BUTTON_KEYS.get(int(getattr(event, "button", -1)))
             if key is not None:
                 down = etype == pygame.CONTROLLERBUTTONDOWN
-                (_held_keys.add if down else _held_keys.discard)(key)
-                result.append(_key_event(pygame.KEYDOWN if down else pygame.KEYUP, key))
+                previous = _active_keys()
+                (_controller_button_keys.add if down else _controller_button_keys.discard)(key)
+                _append_key_transitions(result, previous, _active_keys())
                 continue
         if etype in (getattr(pygame, "JOYBUTTONDOWN", -997), getattr(pygame, "JOYBUTTONUP", -996)):
             joystick_map = {
@@ -347,8 +361,10 @@ def _event_get(*args, **kwargs):
             key = joystick_map.get(int(getattr(event, "button", -1)))
             if key is not None:
                 down = etype == pygame.JOYBUTTONDOWN
-                (_held_keys.add if down else _held_keys.discard)(int(key))
-                result.append(_key_event(pygame.KEYDOWN if down else pygame.KEYUP, int(key)))
+                key = int(key)
+                previous = _active_keys()
+                (_joystick_button_keys.add if down else _joystick_button_keys.discard)(key)
+                _append_key_transitions(result, previous, _active_keys())
                 continue
         if etype == getattr(pygame, "CONTROLLERAXISMOTION", -995):
             axis = int(getattr(event, "axis", -1))
@@ -360,16 +376,12 @@ def _event_get(*args, **kwargs):
                 left_key, right_key = pygame.K_UP, pygame.K_DOWN
             if left_key is not None:
                 active = left_key if value < -11000 else (right_key if value > 11000 else None)
-                previous = _axis_keys | _hat_keys
-                _axis_keys.discard(int(left_key))
-                _axis_keys.discard(int(right_key))
+                previous = _active_keys()
+                _controller_axis_keys.discard(int(left_key))
+                _controller_axis_keys.discard(int(right_key))
                 if active is not None:
-                    _axis_keys.add(int(active))
-                current = _axis_keys | _hat_keys
-                for key in previous - current:
-                    result.append(_key_event(pygame.KEYUP, key))
-                for key in current - previous:
-                    result.append(_key_event(pygame.KEYDOWN, key))
+                    _controller_axis_keys.add(int(active))
+                _append_key_transitions(result, previous, _active_keys())
                 continue
         if etype == getattr(pygame, "JOYAXISMOTION", -994):
             axis = int(getattr(event, "axis", -1))
@@ -381,31 +393,23 @@ def _event_get(*args, **kwargs):
                 left_key, right_key = pygame.K_UP, pygame.K_DOWN
             if left_key is not None:
                 active = left_key if value < -11000 else (right_key if value > 11000 else None)
-                previous = _axis_keys | _hat_keys
-                _axis_keys.discard(int(left_key))
-                _axis_keys.discard(int(right_key))
+                previous = _active_keys()
+                _joystick_axis_keys.discard(int(left_key))
+                _joystick_axis_keys.discard(int(right_key))
                 if active is not None:
-                    _axis_keys.add(int(active))
-                current = _axis_keys | _hat_keys
-                for key in previous - current:
-                    result.append(_key_event(pygame.KEYUP, key))
-                for key in current - previous:
-                    result.append(_key_event(pygame.KEYDOWN, key))
+                    _joystick_axis_keys.add(int(active))
+                _append_key_transitions(result, previous, _active_keys())
                 continue
         if etype == getattr(pygame, "JOYHATMOTION", -993):
             hat = getattr(event, "value", (0, 0))
             x_axis, y_axis = int(hat[0]), int(hat[1])
-            previous = _axis_keys | _hat_keys
+            previous = _active_keys()
             _hat_keys.clear()
             if x_axis < 0: _hat_keys.add(int(pygame.K_LEFT))
             if x_axis > 0: _hat_keys.add(int(pygame.K_RIGHT))
             if y_axis > 0: _hat_keys.add(int(pygame.K_UP))
             if y_axis < 0: _hat_keys.add(int(pygame.K_DOWN))
-            current = _axis_keys | _hat_keys
-            for key in previous - current:
-                result.append(_key_event(pygame.KEYUP, key))
-            for key in current - previous:
-                result.append(_key_event(pygame.KEYDOWN, key))
+            _append_key_transitions(result, previous, _active_keys())
             continue
         result.append(event)
     return result
