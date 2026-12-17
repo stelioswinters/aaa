@@ -18,6 +18,10 @@ os.environ.setdefault("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0")
 os.environ.setdefault("SDL_TOUCH_MOUSE_EVENTS", "1")
 os.environ.setdefault("SDL_MOUSE_TOUCH_EVENTS", "1")
 
+# Ren'Py-Vita-8 unmounts app0: before starting Python and addresses the
+# installed application by its ux0:app title-ID path.
+APP_HOME = "ux0:app/ABLK00001"
+
 import pygame_sdl2
 pygame_sdl2.import_as_pygame()
 import pygame
@@ -199,7 +203,7 @@ pygame.mixer.Sound = _Sound
 # Desktop font discovery is unavailable on Vita. Use the regular font
 # unpacked into app0:/fonts rather than trying to read from a ZIP path.
 if hasattr(pygame.font, "get_default_font"):
-    pygame.font.get_default_font = lambda: "app0:/fonts/DejaVuSans.ttf"
+    pygame.font.get_default_font = lambda: os.path.join(APP_HOME, "fonts", "DejaVuSans.ttf")
 _NativeFont = pygame.font.Font
 
 def _sys_font(name, size, bold=False, italic=False):
@@ -399,7 +403,7 @@ def _vita_set_mode(size=(960, 544), flags=0, *args, **kwargs):
 pygame.display.set_mode = _vita_set_mode
 pygame.display.set_caption = lambda *args, **kwargs: None
 
-APP_SOURCE = "app0:/ArcadeBlock_1.9.15.py"
+APP_SOURCE = os.path.join(APP_HOME, "ArcadeBlock_1.9.15.py")
 sys.argv = ["ArcadeBlock"]
-sys.path.insert(0, "app0:/")
+sys.path.insert(0, APP_HOME)
 runpy.run_path(APP_SOURCE, run_name="__main__")
