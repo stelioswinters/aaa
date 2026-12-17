@@ -52,3 +52,12 @@ No physical Vita is available to this build environment. Do not describe the pac
 ## Release status
 
 The native build and host-side regression checks are automated. Physical Vita acceptance remains outstanding, so this is a hardened public-release candidate, not a claim of fully hardware-certified release readiness.
+
+
+## December 17, 2026 startup and LiveArea revision
+
+- Added persistent ux0:data/ArcadeBlock/boot.log capture for the native Python startup path, including import failures and uncaught tracebacks.
+- The adapter now sets the app directory as the working directory before starting the game, removing dependence on the Vita process launch directory.
+- Added a Vita-native error panel. Startup and handled runtime errors no longer rely on desktop Tk dialogs.
+- Replaced the previous framed icon and floating-block artwork with full-bleed, restrained block-grid artwork. Removed the LiveArea tagline; the app icon uses the full tile mark without a small monogram.
+- Automated checks cover the source and adapter. The error-panel and rendering changes still require confirmation on physical Vita hardware.

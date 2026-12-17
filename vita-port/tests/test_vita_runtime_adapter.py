@@ -172,6 +172,9 @@ def main():
     ns, pg, controller, captured = load_adapter()
     assert captured["path"] == "ux0:app/ABLK00001/ArcadeBlock_1.9.15.py"
     assert captured["kwargs"] == {"run_name": "__main__"}
+    assert callable(ns["_show_boot_error"])
+    assert ns["BOOT_LOG_PATH"] == "ux0:data/ArcadeBlock/boot.log"
+    assert ns["APP_HOME"] == "ux0:app/ABLK00001"
 
     pg.init()
     assert controller.opened

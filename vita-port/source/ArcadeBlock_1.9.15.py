@@ -543,6 +543,15 @@ def save_json(path: Path, data) -> None:
 
 
 def show_error_dialog(title, message):
+    # Vita has no Tk installation or console window. Hand errors back to the
+    # native Pygame screen provided by the Vita boot adapter instead.
+    vita_dialog = getattr(sys, "_arcadeblock_error_dialog", None)
+    if callable(vita_dialog):
+        try:
+            vita_dialog(title, message)
+            return
+        except Exception as exc:
+            print(f"Vita error panel failed: {exc}")
     try:
         import tkinter as tk
         from tkinter import messagebox
