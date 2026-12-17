@@ -180,7 +180,15 @@ pygame.mixer.Sound = _Sound
 _NativeFont = pygame.font.Font
 
 def _sys_font(name, size, bold=False, italic=False):
-    font = _NativeFont(None, int(size))
+    font_name = str(name or "").lower()
+    bundled_mono = "app0:/fonts/DejaVuSansMono.ttf"
+    if "mono" in font_name or "courier" in font_name:
+        try:
+            font = _NativeFont(bundled_mono, int(size))
+        except Exception:
+            font = _NativeFont(None, int(size))
+    else:
+        font = _NativeFont(None, int(size))
     try:
         font.set_bold(bool(bold))
         font.set_italic(bool(italic))
