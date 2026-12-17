@@ -53,6 +53,23 @@ def main():
     assert noise.shape == (128,)
     assert math.isfinite(float(np.sqrt(np.mean(noise * noise))))
 
+    # WireBlock creates interleaved stereo PCM using 2D slice assignment.
+    pcm_buffer = np.zeros((128, 2), dtype=np.int16)
+    mono = (np.sin(2 * np.pi * 220.0 * np.linspace(0.0, 0.01, 128, False)) * 12000).astype(np.int16)
+    pcm_buffer[:, 0] = pcm_buffer[:, 1] = mono
+    assert pcm_buffer.shape == (128, 2)
+    assert list(pcm_buffer[:, 0]) == list(mono)
+    assert list(pcm_buffer[:, 1]) == list(mono)
+
+    # MirrorBlock modifies selected samples in place through a boolean mask.
+    mixed = np.zeros_like(t)
+    segment_mask = (t > 0.004) & (t < 0.010)
+    segment = np.sin(2 * np.pi * 330.0 * t[segment_mask])
+    mixed[segment_mask] += segment * 0.25
+    outside_mask = (t <= 0.004) | (t >= 0.010)
+    assert np.any(mixed[segment_mask] != 0.0)
+    assert all(value == 0.0 for value in mixed[outside_mask])
+
     print("Vita NumPy compatibility tests passed.")
 
 
