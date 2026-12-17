@@ -18,6 +18,15 @@ if old not in s:
     raise SystemExit("Vita CPython configure line not found")
 s = s.replace(old, new).replace("make -j$(nproc)", "make -j2")
 p.write_text(s)
+
+# Vita's newlib does not expose the POSIX process-priority calls. They are
+# optional CPython conveniences and ArcadeBlock never uses them.
+site = Path("config.site")
+site_text = site.read_text() if site.exists() else ""
+for probe in ("ac_cv_func_getpriority=no", "ac_cv_func_setpriority=no"):
+    if probe not in site_text:
+        site_text += probe + "\\n"
+site.write_text(site_text)
 PY
 bash build_vita.sh
 bash compile_modules_vita.sh
