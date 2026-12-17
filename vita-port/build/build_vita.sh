@@ -25,7 +25,7 @@ site = Path("config.site")
 site_text = site.read_text() if site.exists() else ""
 for probe in ("ac_cv_func_getpriority=no", "ac_cv_func_setpriority=no"):
     if probe not in site_text:
-        site_text += probe + "\\n"
+        site_text += probe + "\n"
 site.write_text(site_text)
 PY
 bash build_vita.sh
