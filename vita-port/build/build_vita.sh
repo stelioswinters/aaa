@@ -392,24 +392,43 @@ Version 1.9.15
 
 Fourteen original arcade puzzle games in one offline arcade.
 
+INSTALLATION
+Install this VPK with VitaShell on a PS Vita configured to run homebrew.
+After installation, launch ArcadeBlock from its LiveArea bubble.
+
 CONTROLS
 Cross: confirm / select
 Circle: back / pause
 Square: action / drop
 Triangle: secondary action
-D-pad: move / navigate
-L and R: game-specific secondary controls
-Touchscreen: mouse-style menus and game interaction
-Start / Select: system and in-game shortcuts where supported
+D-pad or left analog stick: move / navigate
+L shoulder: alternate hold / secondary action
+R shoulder: game-specific action
+Start: pause shortcut
+Select: secondary menu shortcut
+Touchscreen: mouse-style menus and in-game interaction
 
-Saves and settings are stored locally under ux0:data/ArcadeBlock.
-No account, network service or telemetry is used.
+SAVES AND PRIVACY
+Most saves and settings are stored locally under ux0:data/ArcadeBlock.
+BlockaBlock retains its established path at ux0:data/Blockablock/saves.
+No account, network service, online requirement or telemetry is included.
 
-Runtime credits:
+DISPLAY AND AUDIO
+The Vita display runs at 960x544. The games retain their 16:9 logical layout.
+The Vita audio adapter converts generated PCM to the native SDL mixer format.
+Stereo per-channel panning is approximated as a single channel gain by the
+current Vita SDL mixer compatibility layer.
+
+RUNTIME CREDITS
 Ren'Py Vita 8 CPython 3.11 / SDL2 runtime by Grimiku and contributors.
 pygame_sdl2 compatibility layer by Tom Rothamel, Patrick Dawson and contributors.
 ArcadeBlock's Pygame and NumPy compatibility adapters are project-specific.
 See licenses/ for included third-party notices.
+
+VALIDATION NOTE
+The source regression, Vita adapter, runtime compatibility, and package
+integrity checks are automated. Physical Vita installation, controls, audio,
+suspend/resume, and long-session performance still require device acceptance.
 EOF
 
 echo "== Create Vita SFO and VPK package =="

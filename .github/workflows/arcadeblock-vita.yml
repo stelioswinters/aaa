@@ -5,7 +5,11 @@ on:
     branches:
       - arcadeblock-vita-port
     paths:
-      - "vita-port/**"
+      - "vita-port/source/**"
+      - "vita-port/runtime/**"
+      - "vita-port/build/**"
+      - "vita-port/assets/**"
+      - "vita-port/tests/**"
       - ".github/workflows/arcadeblock-vita.yml"
   workflow_dispatch:
 
@@ -50,6 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           PYTHONPATH=vita-port/runtime python vita-port/tests/test_numpy_compat.py
+          python vita-port/tests/test_vita_runtime_adapter.py
           python vita-port/source/ArcadeBlock_1.9.15.py --check
           python vita-port/source/ArcadeBlock_1.9.15_STRESS_TESTS.py --seed 1990416
           bash vita-port/build/build_vita.sh

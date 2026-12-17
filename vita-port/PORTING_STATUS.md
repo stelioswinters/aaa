@@ -1,32 +1,54 @@
 # ArcadeBlock Vita Port Status
 
-## Source baseline
-- Windows/source baseline: ArcadeBlock 1.9.15.
-- All fourteen games are embedded in the launcher and also present as editable cartridge modules in the complete source archive.
-- The source launcher is committed at `vita-port/source/ArcadeBlock_1.9.15.py`.
-- The original Windows source and release are not modified.
+## Current candidate
 
-## Vita runtime investigation
-The most promising existing runtime is Grimiku/RenPy-Vita-8, which supplies a Python 3.11 and pygame_sdl2 port for PlayStation Vita. Its published v0.2.1 PVR runtime is intended to be copied into an already-created Ren'Py Vita app. It is not a standalone Python-to-VPK converter.
+- Product baseline: ArcadeBlock 1.9.15.
+- Target: PlayStation Vita homebrew VPK.
+- Active branch: `arcadeblock-vita-port`.
+- App title ID: `ABLK00001`.
+- Native display: 960x544, with the original 1280x720 logical canvas scaled by the launcher.
+- All fourteen game cartridges remain embedded in the original launcher.
+- The Windows/source release remains unchanged.
 
-The upstream build instructions require a Linux/WSL environment, VitaSDK, a custom CPython 3.11 build, SDL2 configured for Vita PVR, Cython 0.29.37, rsync, OpenSSL 1.1.1, and patched FreeType/Harfbuzz. The upstream all_in_one.bash script itself warns that it may fail. A separate Ren'Py PSVita Distribution Tool creates the VPK container, but it expects a valid Ren'Py game folder and LiveArea assets.
+## Current implementation
 
-## ArcadeBlock compatibility findings
-- ArcadeBlock is a Pygame CE application, not a Ren'Py visual novel.
-- It imports pygame, pygame.sndarray, NumPy and tkinter. tkinter is used by desktop-only diagnostics/QA paths and must not be required by the Vita runtime.
-- The runtime's pygame_sdl2 is a Pygame compatibility layer, not a guarantee of full pygame-ce API compatibility.
-- The audio path uses NumPy array operations and pygame.sndarray. These need a Vita-compatible implementation or a deliberate audio rewrite.
-- Vita controls, 960x544 layout, lifecycle, local save paths, memory use, audio, and all 14 games still need a native-device acceptance pass.
+The port uses the Grimiku Ren'Py Vita 8 CPython 3.11 and pygame_sdl2 runtime as a native Vita application host. ArcadeBlock remains a Python/Pygame game collection. The Vita layer supplies the compatibility pieces needed by the existing games.
 
-## Current build status
-No VPK has been produced. The current build container has no VitaSDK, Vita compiler, VPK tools, Docker/Podman, or outbound network access. GitHub write access is now working, and this repository branch is prepared for the port work.
+- Bundled minimal NumPy-compatible array implementation for the exact operations used by ArcadeBlock.
+- Bundled `pygame_sdl2.sndarray` module for generated PCM.
+- Pygame surface, draw, Vector2, mixer, font, and controller compatibility adapters.
+- Controller buttons and analog directions are translated into the keyboard events already used by the games.
+- Analog-stick and D-pad state is tracked independently, so releasing one input source cannot cancel a direction still held by the other.
+- Touch input is exposed through SDL's mouse event compatibility.
+- Local save paths are directed to Vita user storage.
+- The VPK includes the Vita SELF executable, Python runtime archive, PVR modules, fonts, LiveArea assets, application source, and third-party notices.
 
-## Safe next engineering steps
-1. Build a minimal Ren'Py Vita proof-of-runtime using the published PVR runtime and verify that Python code can launch a pygame_sdl2 surface.
-2. Run an API compatibility scan for every game and identify unsupported Pygame calls.
-3. Replace desktop-only tkinter diagnostics with a platform guard.
-4. Port audio generation away from NumPy/sndarray or compile the required compatible modules.
-5. Adapt display scaling, Vita button/touch input, pause/resume, and local saves.
-6. Package and test on Vita hardware before calling the VPK release-ready.
+## Automated release gates
 
-Do not label a package as playable until the runtime and all fourteen cartridges have been exercised on Vita hardware.
+The build workflow runs:
+
+1. NumPy subset contract tests.
+2. Vita runtime adapter tests using a fake pygame_sdl2 surface, including overlapping analog-stick and D-pad input, button release, 960x544 display setup, audio format conversion, raw PCM WAV wrapping, channel volume adaptation, and Vector2 operations.
+3. ArcadeBlock's integrated launcher `--check`.
+4. The deterministic full-collection stress suite.
+5. The native VitaSDK / CPython / SDL / PVR build.
+6. VPK ZIP integrity and required-file checks plus SHA-256 generation.
+
+The desktop regression suite covers all fourteen game sources and the MergeABlock physics/rendering stress path. A passing desktop suite is not a substitute for Vita hardware acceptance.
+
+## Hardware acceptance still required
+
+No physical Vita is available to this build environment. Do not describe the package as physically device-tested until the following are completed on hardware:
+
+- Install from VitaShell and launch from LiveArea.
+- Confirm the title, icon, background, and startup screen render correctly.
+- Exercise Cross, Circle, Square, Triangle, D-pad, analog stick, L/R shoulders, Start, Select, and touchscreen.
+- Launch and play every one of the fourteen games, including pause, back, restart, and game-over flows.
+- Check music, sound effects, mixer startup recovery, and repeated audio playback.
+- Confirm saves survive an app close and device restart, including BlockaBlock's legacy save path.
+- Test suspend/resume, low-storage behavior, and a long session for crashes, memory growth, and heat.
+- Test uninstall/reinstall without damaging the user's saved data.
+
+## Release status
+
+The native build and host-side regression checks are automated. Physical Vita acceptance remains outstanding, so this is a hardened public-release candidate, not a claim of fully hardware-certified release readiness.

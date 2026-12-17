@@ -1,44 +1,50 @@
-# ArcadeBlock 1.9.15 Vita API Compatibility Audit
+# ArcadeBlock 1.9.15 Vita Compatibility and Release Audit
 
-This is a static source audit, not a claim that the Vita runtime has been tested.
+## Scope
 
-## Shared Pygame surface area
+Static and host-side audit of the exact 1.9.15 game source, the Vita boot adapter, the small NumPy compatibility module, and the native VPK build pipeline. This record distinguishes automated evidence from physical-device acceptance.
 
-All fourteen cartridges use the core Pygame rendering stack:
-- `Surface`, `Rect`, `draw`, `display`, `font`, `event`, and `time`.
-- Keyboard event constants and key state handling.
-- The collection also uses mouse input for menus and in-game actions.
+## Game source and API inventory
 
-A Vita port therefore needs working surface creation, alpha surfaces, primitive drawing, font rendering, display presentation, event polling, timing, and a consistent Vita-to-keyboard/controller mapping.
+- The embedded ZIP contains exactly fourteen expected cartridge modules and passes CRC validation.
+- Each embedded module compiles.
+- The launcher `--check` passes with the existing audio, display, persistence, crash recovery, selector, guides, cartridge regression, and rendering safeguards.
+- The source imports only Python standard-library modules plus pygame and NumPy. No network client, account, analytics, or telemetry dependency is present.
+- The NumPy shim covers the actual NumPy attributes referenced by the fourteen embedded games: `array`, `ascontiguousarray`, `clip`, `column_stack`, `concatenate`, `cos`, `exp`, `floor`, `int16`, `linspace`, `ones_like`, `pi`, `random.normal`, `sign`, `sin`, `zeros`, and `zeros_like`.
+- The only cartridge-specific Vector2 calls are `length_squared`, `length`, and `scale_to_length`, all implemented by the Vita adapter.
 
-## APIs needing explicit compatibility work
+## Vita compatibility layer
 
-| API / behavior | Where it appears | Porting concern |
-|---|---|---|
-| `pygame.sndarray` | All 14 cartridges | Not safe to assume present in pygame_sdl2. |
-| `pygame.mixer` | Most cartridges | Ren'Py-Vita-8 build script removes its pygame_sdl2 mixer C modules. Replace audio backend or build compatible mixer support. |
-| NumPy | Launcher audio path | Uses array creation, conversion, clipping, statistics and waveform operations. Must be built for Vita or removed from the runtime path. |
-| `pygame.Vector2` | PopABlock | Verify availability and behavior in pygame_sdl2. |
-| `pygame.BLEND_RGBA_ADD`, `BLEND_RGBA_MULT` | FluxABlock | Verify blend flags and surface blitting behavior. |
-| `pygame.SCALED`, `FULLSCREEN`, `DOUBLEBUF` | Several cartridges | Adapt to fixed 960x544 Vita display and avoid relying on desktop window resizing. |
-| `pygame.SYSTEM_CURSOR_ARROW` | MirrorBlock, RiskyBlock | Cursor behavior is not meaningful on a controller-first device. |
-| `pygame.mouse` | Multiple games | Map Vita touch and controller input while preserving existing mouse-oriented UI. |
+- `pygame.sndarray` is supplied by the packaged `pygame_sdl2.sndarray` bytecode module.
+- Signed 16-bit Pygame mixer initialization is translated to SDL's native little-endian S16 format.
+- Raw PCM passed to `pygame.mixer.Sound(buffer=...)` is wrapped as a WAV stream for pygame_sdl2.
+- Stereo channel-volume requests are converted to a mean gain because the Vita mixer exposes a single volume level per channel. Per-channel stereo panning is therefore not preserved.
+- Rounded rectangles and ellipse argument differences are adapted in Python while fill, circle, line, and ellipse drawing operations remain native SDL primitives.
+- Vita controller button events, joystick button events, analog axes, and D-pad hats map to the existing game keyboard contract.
+- Analog-stick and D-pad direction state is tracked independently, so releasing one input source cannot cancel another source that is still held.
+- The game window is fixed to 960x544. Desktop cursor operations are harmless no-ops.
+- Save data is directed to `ux0:data/ArcadeBlock`, with BlockaBlock's existing save location preserved under `ux0:data/Blockablock/saves`.
 
-## Per-cartridge special cases
+## Automated validation performed
 
-- FluxABlock: additive and multiplicative RGBA blending, fullscreen/scaled display.
-- PopABlock: Vector2, transform, mixer, generated sound.
-- MergeABlock: mouse motion, mouse buttons, transform, mixer, custom error handling.
-- MirrorBlock and RiskyBlock: system cursor control.
-- WireBlock: heavier event/display usage and mouse support.
-- All cartridges import or reference the shared sound array path.
+- ArcadeBlock 1.9.15 launcher `--check`: passed.
+- Full deterministic collection stress suite, seed 1990416: passed 193,570 targeted checks and cartridge source compiles.
+- Embedded archive: fourteen modules, CRC passed, all fourteen compile.
+- Vita NumPy subset contract: passed on host Python using the exact `numpy.py` shipped in the runtime archive.
+- Vita runtime adapter contract: tested with a fake pygame_sdl2 surface to cover controller transitions, simultaneous analog and hat directions, fixed display mode, mixer format translation, PCM WAV wrapping, channel volume adaptation, and Vector2 methods.
+- Python syntax compilation of the launcher, stress suite, and Vita boot adapter: passed.
+- VPK container: ZIP integrity passed; expected `eboot.bin`, SFO, LiveArea assets, runtime archive, fonts, PVR modules, source and license notices are present.
+- The executable begins with the Vita SCE header and contains a little-endian 32-bit ARM ELF payload.
+- SHA-256 is generated from the final VPK by the build workflow.
 
-## Baseline checks completed
+## Manual acceptance not completed
 
-- Python 3.13.5 bytecode compilation: passed for the launcher and stress suite.
-- ArcadeBlock 1.9.15 built-in launcher validation: passed.
-- Full deterministic collection stress run, seed 1990416: passed.
-- Targeted checks and source compiles: 193,570 passed.
-- All fourteen embedded game modules compiled and matched the release archive.
+No physical PS Vita was available to this build environment. The following cannot be inferred from host-side tests and remain release gates:
 
-These checks validate the existing desktop source and its logic. They do not validate pygame_sdl2, Vita rendering, Vita controls, audio output, memory behavior, or a VPK installation.
+- Actual VitaShell installation and LiveArea launch.
+- GPU/PVR rendering on the target device.
+- Real controller and touchscreen behavior across every game.
+- Actual audio playback, long-session stability, suspend/resume, and performance/memory behavior.
+- Save persistence after app/device restart and uninstall/reinstall.
+
+A successful native compilation and passing host tests do not prove physical Vita compatibility. Mark hardware acceptance complete only after testing on a real device and recording the device/firmware, results, and any fixes.

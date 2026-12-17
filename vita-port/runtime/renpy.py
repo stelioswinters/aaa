@@ -306,7 +306,8 @@ for _button, _key_name in (
         _BUTTON_KEYS[int(_button_value)] = int(_key_value)
 
 _held_keys = set()
-_analog_keys = set()
+_axis_keys = set()
+_hat_keys = set()
 _original_event_get = pygame.event.get
 _original_key_get_pressed = pygame.key.get_pressed
 
@@ -314,8 +315,8 @@ class _PressedKeys:
     def __init__(self, native): self.native = native
     def __getitem__(self, key):
         key = int(key)
-        try: return bool(self.native[key]) or key in _held_keys or key in _analog_keys
-        except Exception: return key in _held_keys or key in _analog_keys
+        try: return bool(self.native[key]) or key in _held_keys or key in _axis_keys or key in _hat_keys
+        except Exception: return key in _held_keys or key in _axis_keys or key in _hat_keys
     def __len__(self):
         try: return len(self.native)
         except Exception: return 512
@@ -359,14 +360,15 @@ def _event_get(*args, **kwargs):
                 left_key, right_key = pygame.K_UP, pygame.K_DOWN
             if left_key is not None:
                 active = left_key if value < -11000 else (right_key if value > 11000 else None)
-                previous = set(_analog_keys)
-                _analog_keys.discard(int(left_key))
-                _analog_keys.discard(int(right_key))
+                previous = _axis_keys | _hat_keys
+                _axis_keys.discard(int(left_key))
+                _axis_keys.discard(int(right_key))
                 if active is not None:
-                    _analog_keys.add(int(active))
-                for key in previous - _analog_keys:
+                    _axis_keys.add(int(active))
+                current = _axis_keys | _hat_keys
+                for key in previous - current:
                     result.append(_key_event(pygame.KEYUP, key))
-                for key in _analog_keys - previous:
+                for key in current - previous:
                     result.append(_key_event(pygame.KEYDOWN, key))
                 continue
         if etype == getattr(pygame, "JOYAXISMOTION", -994):
@@ -379,29 +381,30 @@ def _event_get(*args, **kwargs):
                 left_key, right_key = pygame.K_UP, pygame.K_DOWN
             if left_key is not None:
                 active = left_key if value < -11000 else (right_key if value > 11000 else None)
-                previous = set(_analog_keys)
-                _analog_keys.discard(int(left_key))
-                _analog_keys.discard(int(right_key))
+                previous = _axis_keys | _hat_keys
+                _axis_keys.discard(int(left_key))
+                _axis_keys.discard(int(right_key))
                 if active is not None:
-                    _analog_keys.add(int(active))
-                for key in previous - _analog_keys:
+                    _axis_keys.add(int(active))
+                current = _axis_keys | _hat_keys
+                for key in previous - current:
                     result.append(_key_event(pygame.KEYUP, key))
-                for key in _analog_keys - previous:
+                for key in current - previous:
                     result.append(_key_event(pygame.KEYDOWN, key))
                 continue
         if etype == getattr(pygame, "JOYHATMOTION", -993):
             hat = getattr(event, "value", (0, 0))
             x_axis, y_axis = int(hat[0]), int(hat[1])
-            previous = set(_analog_keys)
-            for key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN):
-                _analog_keys.discard(int(key))
-            if x_axis < 0: _analog_keys.add(int(pygame.K_LEFT))
-            if x_axis > 0: _analog_keys.add(int(pygame.K_RIGHT))
-            if y_axis > 0: _analog_keys.add(int(pygame.K_UP))
-            if y_axis < 0: _analog_keys.add(int(pygame.K_DOWN))
-            for key in previous - _analog_keys:
+            previous = _axis_keys | _hat_keys
+            _hat_keys.clear()
+            if x_axis < 0: _hat_keys.add(int(pygame.K_LEFT))
+            if x_axis > 0: _hat_keys.add(int(pygame.K_RIGHT))
+            if y_axis > 0: _hat_keys.add(int(pygame.K_UP))
+            if y_axis < 0: _hat_keys.add(int(pygame.K_DOWN))
+            current = _axis_keys | _hat_keys
+            for key in previous - current:
                 result.append(_key_event(pygame.KEYUP, key))
-            for key in _analog_keys - previous:
+            for key in current - previous:
                 result.append(_key_event(pygame.KEYDOWN, key))
             continue
         result.append(event)
