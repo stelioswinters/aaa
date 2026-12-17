@@ -60,6 +60,37 @@ cd "$REN"
 git submodule update --init --recursive
 cp "$ROOT/vita-port/runtime/sndarray.py" pygame_sdl2/src/pygame_sdl2/sndarray.py
 
+# pygame_sdl2 accepts Pygame's fill(..., special_flags=...) argument but its
+# current implementation ignores it. Route the two blend modes used by
+# FluxABlock through pygame_sdl2's native blitter instead of a slow Python loop.
+python3 - <<'PY'
+from pathlib import Path
+surface = Path("pygame_sdl2/src/pygame_sdl2/surface.pyx")
+source = surface.read_text()
+anchor = """        cdef int err
+
+        if rect is not None:
+"""
+replacement = """        cdef int err
+
+        if special_flags:
+            if rect is None:
+                rect = self.get_rect()
+            elif not isinstance(rect, Rect):
+                rect = Rect(rect)
+            if rect.w <= 0 or rect.h <= 0:
+                return Rect(0, 0, 0, 0)
+            temp = Surface((rect.w, rect.h), SRCALPHA, 32)
+            temp.fill(color)
+            return self.blit(temp, rect.topleft, special_flags=special_flags)
+
+        if rect is not None:
+"""
+if anchor not in source:
+    raise SystemExit("Could not locate pygame_sdl2 Surface.fill implementation")
+surface.write_text(source.replace(anchor, replacement, 1))
+PY
+
 python3 - <<'PY'
 from pathlib import Path
 
