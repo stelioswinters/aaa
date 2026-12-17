@@ -231,6 +231,26 @@ class _Sound(metaclass=_SoundMeta):
 
 pygame.mixer.Sound = _Sound
 
+# pygame_sdl2 exposes one volume per mixer channel, while ArcadeBlock's
+# audio bridge may call the Pygame stereo set_volume(left, right) form.
+_NativeChannel = pygame.mixer.Channel
+
+class _ChannelAdapter:
+    def __init__(self, channel_id):
+        self._channel = _NativeChannel(int(channel_id))
+
+    def set_volume(self, left, right=None):
+        if right is None:
+            return self._channel.set_volume(float(left))
+        # The Vita SDL_mixer port has no per-channel stereo panning API.
+        # Averaging the requested sides preserves the intended overall gain.
+        return self._channel.set_volume((float(left) + float(right)) * 0.5)
+
+    def __getattr__(self, name):
+        return getattr(self._channel, name)
+
+pygame.mixer.Channel = _ChannelAdapter
+
 # Desktop font discovery is unavailable on Vita. Use the regular font
 # unpacked into the Vita app folder rather than trying to read from a ZIP path.
 if hasattr(pygame.font, "get_default_font"):
