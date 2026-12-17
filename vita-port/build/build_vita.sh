@@ -106,6 +106,7 @@ rm -rf "$APP"
 cp -a "$DIST" "$APP"
 mkdir -p "$APP/module" "$APP/sce_sys/livearea/contents" "$APP/licenses"
 mkdir -p "$APP/fonts"
+cp "$REN/pygame_sdl2/src/pygame_sdl2/DejaVuSans.ttf" "$APP/fonts/DejaVuSans.ttf"
 cp /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf "$APP/fonts/DejaVuSansMono.ttf"
 cp /usr/share/doc/fonts-dejavu-core/copyright "$APP/licenses/DEJAVU_FONTS.txt"
 cp -a "$MODULE_DIR/." "$APP/module/"
@@ -181,7 +182,7 @@ for path in \
   sce_sys/livearea/contents/bg0.png \
   sce_sys/livearea/contents/startup.png \
   sce_sys/livearea/contents/template.xml \
-  renpy.py ArcadeBlock_1.9.15.py lib/python311.zip fonts/DejaVuSansMono.ttf \
+  renpy.py ArcadeBlock_1.9.15.py lib/python311.zip fonts/DejaVuSans.ttf fonts/DejaVuSansMono.ttf \
   module/libgpu_es4_ext.suprx module/libIMGEGL.suprx \
   module/libGLESv2.suprx module/libpvrPSP2_WSEGL.suprx; do
   grep -Fxq "$path" "$RUNNER_TEMP/vpk-files.txt" || {
