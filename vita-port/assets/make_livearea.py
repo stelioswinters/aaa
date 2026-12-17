@@ -109,7 +109,7 @@ def hero(size, with_title=True):
         draw_tile(draw, x, y, block_w, PALETTE[shade], max(5, unit // 10))
 
     if with_title:
-        title_size = max(28, int(height * 0.13))
+        title_size = max(28, int(height * 0.09))
         title_font = font(FONT_BOLD, title_size)
         title_x = int(width * 0.075)
         title_y = int(height * 0.30)
