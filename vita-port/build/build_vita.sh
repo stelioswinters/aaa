@@ -76,3 +76,108 @@ with ZipFile("DistributionTool/lib/python311.zip") as z:
         if name not in names:
             raise SystemExit("Runtime ZIP is missing " + name)
 PY
+
+
+echo "== Obtain PVR system modules for the Vita runtime =="
+PVR_ZIP="$RUNNER_TEMP/RenPy_Vita_8_v0.2.1_PVR.zip"
+PVR_DIR="$RUNNER_TEMP/pvr-runtime"
+mkdir -p "$PVR_DIR"
+curl --fail --location --retry 5 --retry-delay 3 \
+  "https://github.com/Grimiku/RenPy-Vita-8/releases/download/v0.2.1/RenPy_Vita_8_v0.2.1_PVR.zip" \
+  --output "$PVR_ZIP"
+echo "139a48dbcf7c8766a0ba7ada4e7db12a52d45b7600ce211f1b7c7ff15b16826e  $PVR_ZIP" | sha256sum --check
+unzip -q "$PVR_ZIP" -d "$PVR_DIR"
+MODULE_SOURCE="$(find "$PVR_DIR" -type f -name libgpu_es4_ext.suprx -print -quit)"
+test -n "$MODULE_SOURCE"
+MODULE_DIR="$(dirname "$MODULE_SOURCE")"
+
+echo "== Assemble ArcadeBlock application files =="
+APP="$RUNNER_TEMP/ArcadeBlock_Vita"
+rm -rf "$APP"
+cp -a "$DIST" "$APP"
+mkdir -p "$APP/module" "$APP/sce_sys/livearea/contents" "$APP/licenses"
+cp -a "$MODULE_DIR/." "$APP/module/"
+for module in libgpu_es4_ext.suprx libIMGEGL.suprx libGLESv2.suprx libpvrPSP2_WSEGL.suprx; do
+  test -s "$APP/module/$module" || {
+    echo "Missing Vita PVR module: $module"
+    exit 1
+  }
+done
+
+cp "$ROOT/vita-port/runtime/renpy.py" "$APP/renpy.py"
+cp "$ROOT/vita-port/source/ArcadeBlock_1.9.15.py" "$APP/ArcadeBlock_1.9.15.py"
+python3 "$ROOT/vita-port/assets/make_livearea.py"
+ASSETS="$ROOT/vita-port/assets"
+cp "$ASSETS/icon0.png" "$APP/sce_sys/icon0.png"
+cp "$ASSETS/pic0.png" "$APP/sce_sys/pic0.png"
+cp "$ASSETS/bg0.png" "$APP/sce_sys/livearea/contents/bg0.png"
+cp "$ASSETS/startup.png" "$APP/sce_sys/livearea/contents/startup.png"
+cp "$ASSETS/template.xml" "$APP/sce_sys/livearea/contents/template.xml"
+
+cp "$REN/LICENSE" "$APP/licenses/REN_PY_VITA_MIT.txt"
+cp "$REN/pygame_sdl2/COPYING.LGPL21" "$APP/licenses/pygame_sdl2-LGPL-2.1.txt"
+cp "$REN/pygame_sdl2/COPYING.ZLIB" "$APP/licenses/pygame_sdl2-ZLIB.txt"
+cp "$CPY/LICENSE" "$APP/licenses/PYTHON-PSVITA-LICENSE.txt" || true
+cat > "$APP/README_VITA.txt" <<'EOF'
+ARCADEBLOCK FOR PLAYSTATION VITA
+Version 1.9.15
+
+Fourteen original arcade puzzle games in one offline arcade.
+
+CONTROLS
+Cross: confirm / select
+Circle: back / pause
+Square: action / drop
+Triangle: secondary action
+D-pad: move / navigate
+L and R: game-specific secondary controls
+Touchscreen: mouse-style menus and game interaction
+Start / Select: system and in-game shortcuts where supported
+
+Saves and settings are stored locally under ux0:data/ArcadeBlock.
+No account, network service or telemetry is used.
+
+Runtime credits:
+Ren'Py Vita 8 CPython 3.11 / SDL2 runtime by Grimiku and contributors.
+pygame_sdl2 compatibility layer by Tom Rothamel, Patrick Dawson and contributors.
+ArcadeBlock's Pygame and NumPy compatibility adapters are project-specific.
+See licenses/ for included third-party notices.
+EOF
+
+echo "== Create Vita SFO and VPK package =="
+vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID=ABLK00001 -s APP_VER=01.00 \
+  "ArcadeBlock" "$APP/sce_sys/param.sfo"
+
+cd "$APP"
+VPK_ARGS=()
+while IFS= read -r -d '' file; do
+  rel="$(printf '%s' "$file" | sed 's#^\./##')"
+  case "$rel" in
+    eboot.bin|sce_sys/param.sfo) continue ;;
+  esac
+  VPK_ARGS+=(-a "$file=$rel")
+done < <(find . -type f -print0)
+
+vita-pack-vpk -s sce_sys/param.sfo -b eboot.bin \
+  "\${VPK_ARGS[@]}" "$ROOT/ArcadeBlock_Vita.vpk"
+
+echo "== Verify output package =="
+unzip -t "$ROOT/ArcadeBlock_Vita.vpk"
+unzip -Z1 "$ROOT/ArcadeBlock_Vita.vpk" > "$RUNNER_TEMP/vpk-files.txt"
+for path in \
+  eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/pic0.png \
+  sce_sys/livearea/contents/bg0.png \
+  sce_sys/livearea/contents/startup.png \
+  sce_sys/livearea/contents/template.xml \
+  renpy.py ArcadeBlock_1.9.15.py lib/python311.zip \
+  module/libgpu_es4_ext.suprx module/libIMGEGL.suprx \
+  module/libGLESv2.suprx module/libpvrPSP2_WSEGL.suprx; do
+  grep -Fxq "$path" "$RUNNER_TEMP/vpk-files.txt" || {
+    echo "VPK is missing $path"
+    exit 1
+  }
+done
+test "$(stat -c %s "$ROOT/ArcadeBlock_Vita.vpk")" -gt 1000000
+sha256sum "$ROOT/ArcadeBlock_Vita.vpk" | tee "$ROOT/ArcadeBlock_Vita.sha256"
+du -h "$ROOT/ArcadeBlock_Vita.vpk"
+echo "VPK package verification passed."
