@@ -144,13 +144,21 @@ pygame.draw.arc = _draw_arc
 # rather than Pygame's signed size value (-16). Translate on mixer open.
 _VITA_AUDIO_S16 = 0x8010  # Little-endian S16, the Vita's native audio format.
 _native_mixer_init = pygame.mixer.init
+_native_mixer_pre_init = pygame.mixer.pre_init
+
+def _vita_audio_size(size):
+    return _VITA_AUDIO_S16 if int(size) == -16 else size
+
+def _vita_mixer_pre_init(frequency=22050, size=-16, channels=2, buffersize=4096):
+    # pygame.init() calls the registered native init directly, so translate
+    # the stored pre-init format before that happens.
+    return _native_mixer_pre_init(frequency, _vita_audio_size(size), channels, buffersize)
 
 def _vita_mixer_init(frequency=22050, size=-16, channels=2, buffer=4096, **kwargs):
-    if int(size) == -16:
-        size = _VITA_AUDIO_S16
-    return _native_mixer_init(frequency=frequency, size=size, channels=channels,
-                              buffer=buffer, **kwargs)
+    return _native_mixer_init(frequency=frequency, size=_vita_audio_size(size),
+                              channels=channels, buffer=buffer, **kwargs)
 
+pygame.mixer.pre_init = _vita_mixer_pre_init
 pygame.mixer.init = _vita_mixer_init
 
 # pygame.mixer.Sound(buffer=...) accepts raw PCM in Pygame. pygame_sdl2.Sound
