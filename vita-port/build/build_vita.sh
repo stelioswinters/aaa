@@ -62,6 +62,18 @@ for line in setup_lines:
     else:
         patched.append(line)
 setup.write_text("\n".join(patched) + "\n")
+
+# configure also generates Modules/Setup.stdlib from this template, which has
+# a separate multiprocessing switch. Disable that route as well.
+stdlib_template = Path("Modules/Setup.stdlib.in")
+template_lines = stdlib_template.read_text().splitlines()
+template_lines = [
+    "# Vita build: multiprocessing semaphore module is unsupported"
+    if line.lstrip().startswith("@MODULE__MULTIPROCESSING_TRUE@_multiprocessing ")
+    else line
+    for line in template_lines
+]
+stdlib_template.write_text("\n".join(template_lines) + "\n")
 PY
 bash build_vita.sh
 bash compile_modules_vita.sh
