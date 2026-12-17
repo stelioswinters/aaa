@@ -75,6 +75,15 @@ class Vector2:
 
 pygame.Vector2 = Vector2
 
+# Pygame_sdl2 omits a few desktop-only flags and cursor operations. ArcadeBlock
+# intercepts set_mode for each cartridge, so SCALED is only a compatibility
+# marker here. Vita has no desktop cursor to change.
+if not hasattr(pygame, "SCALED"):
+    pygame.SCALED = 0
+if not hasattr(pygame, "SYSTEM_CURSOR_ARROW"):
+    pygame.SYSTEM_CURSOR_ARROW = 0
+pygame.mouse.set_cursor = lambda *args, **kwargs: None
+
 # Pygame 2 rounded-rectangle arguments are not implemented by pygame_sdl2.
 # Retain geometry and borders, with square corners on the compact UI.
 _raw_rect = pygame.draw.rect
@@ -267,6 +276,41 @@ def _event_get(*args, **kwargs):
                 for key in _analog_keys - previous:
                     result.append(_key_event(pygame.KEYDOWN, key))
                 continue
+        if etype == getattr(pygame, "JOYAXISMOTION", -994):
+            axis = int(getattr(event, "axis", -1))
+            value = int(getattr(event, "value", 0))
+            left_key = right_key = None
+            if axis == 0:
+                left_key, right_key = pygame.K_LEFT, pygame.K_RIGHT
+            elif axis == 1:
+                left_key, right_key = pygame.K_UP, pygame.K_DOWN
+            if left_key is not None:
+                active = left_key if value < -11000 else (right_key if value > 11000 else None)
+                previous = set(_analog_keys)
+                _analog_keys.discard(int(left_key))
+                _analog_keys.discard(int(right_key))
+                if active is not None:
+                    _analog_keys.add(int(active))
+                for key in previous - _analog_keys:
+                    result.append(_key_event(pygame.KEYUP, key))
+                for key in _analog_keys - previous:
+                    result.append(_key_event(pygame.KEYDOWN, key))
+                continue
+        if etype == getattr(pygame, "JOYHATMOTION", -993):
+            hat = getattr(event, "value", (0, 0))
+            x_axis, y_axis = int(hat[0]), int(hat[1])
+            previous = set(_analog_keys)
+            for key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN):
+                _analog_keys.discard(int(key))
+            if x_axis < 0: _analog_keys.add(int(pygame.K_LEFT))
+            if x_axis > 0: _analog_keys.add(int(pygame.K_RIGHT))
+            if y_axis > 0: _analog_keys.add(int(pygame.K_UP))
+            if y_axis < 0: _analog_keys.add(int(pygame.K_DOWN))
+            for key in previous - _analog_keys:
+                result.append(_key_event(pygame.KEYUP, key))
+            for key in _analog_keys - previous:
+                result.append(_key_event(pygame.KEYDOWN, key))
+            continue
         result.append(event)
     return result
 
