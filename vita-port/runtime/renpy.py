@@ -196,8 +196,10 @@ class _Sound(metaclass=_SoundMeta):
 
 pygame.mixer.Sound = _Sound
 
-# Desktop font discovery is unavailable on Vita. pygame_sdl2 bundles
-# DejaVuSans.ttf and can load it with Font(None, size).
+# Desktop font discovery is unavailable on Vita. Use the regular font
+# unpacked into app0:/fonts rather than trying to read from a ZIP path.
+if hasattr(pygame.font, "get_default_font"):
+    pygame.font.get_default_font = lambda: "app0:/fonts/DejaVuSans.ttf"
 _NativeFont = pygame.font.Font
 
 def _sys_font(name, size, bold=False, italic=False):
