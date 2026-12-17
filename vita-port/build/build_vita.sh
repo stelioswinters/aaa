@@ -103,6 +103,23 @@ replacement = """        cdef int err
 if anchor not in source:
     raise SystemExit("Could not locate pygame_sdl2 Surface.fill implementation")
 surface.write_text(source.replace(anchor, replacement, 1))
+
+# pygame_sdl2's native Channel.set_volume normally takes one value, but
+# ArcadeBlock can request separate left/right values for its audio bridge.
+# Keep the C boundary native while supporting Pygame's optional stereo form.
+mixer = Path("pygame_sdl2/src/pygame_sdl2/mixer.pyx")
+mixer_source = mixer.read_text()
+old_volume = """    def set_volume(self, volume):
+        Mix_Volume(self.cid, int(MIX_MAX_VOLUME * volume))
+"""
+new_volume = """    def set_volume(self, volume, right=None):
+        if right is not None:
+            volume = (float(volume) + float(right)) * 0.5
+        Mix_Volume(self.cid, int(MIX_MAX_VOLUME * volume))
+"""
+if old_volume not in mixer_source:
+    raise SystemExit("Could not locate pygame_sdl2 Channel.set_volume")
+mixer.write_text(mixer_source.replace(old_volume, new_volume, 1))
 PY
 
 python3 - <<'PY'
