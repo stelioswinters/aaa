@@ -172,7 +172,7 @@ while IFS= read -r -d '' file; do
 done < <(find . -type f -print0)
 
 vita-pack-vpk -s sce_sys/param.sfo -b eboot.bin \
-  "\${VPK_ARGS[@]}" "$ROOT/ArcadeBlock_Vita.vpk"
+  "${VPK_ARGS[@]}" "$ROOT/ArcadeBlock_Vita.vpk"
 
 echo "== Verify output package =="
 unzip -t "$ROOT/ArcadeBlock_Vita.vpk"
