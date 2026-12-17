@@ -47,7 +47,7 @@ def main():
 
     frequencies = np.array([220, 330, 440], dtype=np.int16)
     assert frequencies[1] == 330
-    assert np.sign(np.array([-2.0, 0.0, 2.0])).tolist() == [-1, 0, 1]
+    assert list(np.sign(np.array([-2.0, 0.0, 2.0]))) == [-1, 0, 1]
 
     noise = np.random.normal(0.0, 0.15, 128)
     assert noise.shape == (128,)
