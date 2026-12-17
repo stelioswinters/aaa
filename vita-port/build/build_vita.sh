@@ -73,8 +73,33 @@ test "$(git -C "$REN" rev-parse HEAD)" = "6b028e46a67d9c4d7edffc35cb20c8c4adff88
 cd "$REN"
 git submodule update --init --recursive
 
-# The PVR headers and runtime modules are part of the upstream PVR release
-# bundle, not the base VitaSDK package. Extract before configuring CMake.
+# PVR_PSP2 is not part of the stock VitaSDK bootstrap. Fetch its open
+# header/NID database and generate the weak import stubs needed by the PVR
+# renderer before configuring the Ren'Py executable.
+PVR_SRC="$RUNNER_TEMP/PVR_PSP2"
+git clone --depth 1 https://github.com/GrapheneCt/PVR_PSP2.git "$PVR_SRC"
+test "$(git -C "$PVR_SRC" rev-parse HEAD)" = "ae4df4b723f3f1aa629b1f3b276b9cca6d663891"
+
+PVR_INCLUDE_DIR="$RUNNER_TEMP/pvr-include"
+mkdir -p "$PVR_INCLUDE_DIR/gpu_es4"
+cp "$PVR_SRC/include/gpu_es4/psp2_pvr_hint.h" "$PVR_INCLUDE_DIR/gpu_es4/psp2_pvr_hint.h"
+export PVR_INCLUDE_DIR
+
+PVR_STUB_DIR="$RUNNER_TEMP/pvr-stubs"
+mkdir -p "$PVR_STUB_DIR"
+vita-libs-gen \
+  "$PVR_SRC/lib/vitasdk_out/gpu_es4_ext.yml" \
+  "$PVR_SRC/lib/vitasdk_out/IMGEGL.yml" \
+  "$PVR_SRC/lib/vitasdk_out/GLESv2.yml" \
+  "$PVR_SRC/lib/vitasdk_out/GLESv1_CM.yml" \
+  "$PVR_STUB_DIR"
+make -C "$PVR_STUB_DIR" -j2
+cp "$PVR_STUB_DIR"/libgpu_es4_ext_stub*.a "$VITASDK/arm-vita-eabi/lib/"
+cp "$PVR_STUB_DIR"/libIMGEGL_stub*.a "$VITASDK/arm-vita-eabi/lib/"
+cp "$PVR_STUB_DIR"/libGLESv2_stub*.a "$VITASDK/arm-vita-eabi/lib/"
+cp "$PVR_STUB_DIR"/libGLESv1_CM_stub*.a "$VITASDK/arm-vita-eabi/lib/"
+
+# The PVR binary runtime bundle is separate from the development headers.
 PVR_ZIP="$RUNNER_TEMP/RenPy_Vita_8_v0.2.1_PVR.zip"
 PVR_DIR="$RUNNER_TEMP/pvr-runtime"
 mkdir -p "$PVR_DIR"
@@ -83,13 +108,6 @@ curl --fail --location --retry 5 --retry-delay 3 \
   --output "$PVR_ZIP"
 echo "139a48dbcf7c8766a0ba7ada4e7db12a52d45b7600ce211f1b7c7ff15b16826e  $PVR_ZIP" | sha256sum --check
 unzip -q "$PVR_ZIP" -d "$PVR_DIR"
-PVR_HINT_HEADER="$(find "$PVR_DIR" -type f -path '*/gpu_es4/psp2_pvr_hint.h' -print -quit)"
-test -n "$PVR_HINT_HEADER" || {
-  echo "PVR runtime archive does not contain gpu_es4/psp2_pvr_hint.h"
-  exit 1
-}
-PVR_INCLUDE_DIR="$(dirname "$(dirname "$PVR_HINT_HEADER")")"
-export PVR_INCLUDE_DIR
 
 # Apply small VitaSDK API compatibility fixes to the Ren'Py Vita movie helper.
 python3 - <<'PY'
