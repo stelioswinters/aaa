@@ -211,7 +211,14 @@ class _Sound(metaclass=_SoundMeta):
             import wave
             if isinstance(buffer, memoryview):
                 buffer = buffer.tobytes()
-            if not isinstance(buffer, (bytes, bytearray)):
+            elif hasattr(buffer, "tobytes"):
+                # WireBlock passes a 2D NumPy PCM array directly to Sound.
+                # Serialize its contiguous C-order samples, not Python rows.
+                try:
+                    buffer = buffer.tobytes(order="C")
+                except TypeError:
+                    buffer = buffer.tobytes()
+            elif not isinstance(buffer, (bytes, bytearray)):
                 buffer = bytes(buffer)
             spec = pygame.mixer.get_init() or (44100, -16, 2)
             rate, fmt, channels = int(spec[0]), int(spec[1]), int(spec[2])

@@ -60,6 +60,9 @@ def main():
     assert pcm_buffer.shape == (128, 2)
     assert list(pcm_buffer[:, 0]) == list(mono)
     assert list(pcm_buffer[:, 1]) == list(mono)
+    # WireBlock passes this 2D int16 array as Sound(buffer=...).
+    raw_pcm = pcm_buffer.tobytes(order="C")
+    assert len(raw_pcm) == 128 * 2 * 2
 
     # MirrorBlock modifies selected samples in place through a boolean mask.
     mixed = np.zeros_like(t)
