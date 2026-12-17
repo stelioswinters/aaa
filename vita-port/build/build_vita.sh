@@ -195,13 +195,29 @@ cs = cs.replace("  taihen_stub\n", "")
 if "taihen_stub" in cs:
     raise SystemExit("Unremoved taihen_stub linker dependency")
 
+# SDL2_mixer is built statically with ModPlug, OpusFile and libxmp-lite
+# enabled by the VitaSDK package recipe. Its static references must be resolved
+# after SDL2_mixer itself. ModPlug is C++ and therefore also needs libstdc++.
+sdl_audio_anchor = "  SDL2_mixer \n  SDL2_image \n"
+if sdl_audio_anchor not in cs:
+    raise SystemExit("Could not locate SDL2_mixer dependency block")
+cs = cs.replace(
+    sdl_audio_anchor,
+    "  SDL2_mixer \n  modplug \n  stdc++ \n  opusfile \n  xmp-lite \n  SDL2_image \n",
+    1,
+)
+
 # Static archives are order-sensitive with GNU ld. vorbisfile references
-# vorbis/ogg, and the LAME archive's bundled mpglib interface references
-# mpg123, so put each dependency after the archive that uses it.
-vorbis_order = "  vorbis\n  vorbisfile\n  ogg\n"
+# vorbis/ogg, opusfile references opus/ogg, and the LAME archive's bundled
+# mpglib interface references mpg123. Put providers after their consumers.
+vorbis_order = "  vorbis\n  vorbisfile\n  opus\n  ogg\n"
 if vorbis_order not in cs:
-    raise SystemExit("Could not locate Vorbis static-library order")
-cs = cs.replace(vorbis_order, "  vorbisfile\n  vorbis\n  ogg\n", 1)
+    raise SystemExit("Could not locate Vorbis/Opus static-library order")
+cs = cs.replace(
+    vorbis_order,
+    "  vorbisfile\n  vorbis\n  opus\n  ogg\n",
+    1,
+)
 
 mp3_order = "  mpg123\n  FLAC\n  mikmod\n  opus\n  swresample \n  mp3lame\n  avutil \n"
 if mp3_order not in cs:
