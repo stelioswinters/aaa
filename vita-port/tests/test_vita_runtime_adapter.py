@@ -261,6 +261,13 @@ def main():
         raise AssertionError("Vita display error was swallowed")
     assert len(attempted) == 1, attempted
     assert attempted[0][0] == ((960, 544), 0), attempted
+    assert ns["_VITA_WINDOW_CREATION_FAILED"] is True
+
+    # Once native window creation has failed, do not attempt a second window
+    # just to draw the error panel. Keep the original failure in boot.log.
+    calls_before_error_panel = len(pg.display_calls)
+    ns["_show_boot_error"]("Startup failed", "synthetic window failure")
+    assert len(pg.display_calls) == calls_before_error_panel
 
     # Signed Pygame 16-bit audio sizes are translated for SDL's native API.
     pg.mixer.pre_init(44100, -16, 2, 512)
