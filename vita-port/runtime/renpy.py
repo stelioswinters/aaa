@@ -34,6 +34,7 @@ APP_HOME = "ux0:app/ABLK00001"
 BOOT_LOG_PATH = "ux0:data/ArcadeBlock/boot.log"
 _BOOT_LOG = None
 _ERROR_SCREEN_SHOWN = False
+_VITA_WINDOW_CREATION_FAILED = False
 _IS_VITA = (sys.platform == "vita" or os.path.isfile(APP_HOME + "/eboot.bin"))
 # Vita does not create a Unix home directory for the application.
 # Provide the writable data mount for pathlib and third-party libraries that
@@ -88,6 +89,9 @@ def _show_boot_error(title, message):
     _ERROR_SCREEN_SHOWN = True
     _boot_note("ERROR: " + str(title))
     _boot_note(str(message))
+    if _VITA_WINDOW_CREATION_FAILED:
+        _boot_note("Skipped on-screen error panel because native Vita window creation already failed.")
+        return
     pg = sys.modules.get("pygame")
     if pg is None:
         return
@@ -584,6 +588,7 @@ pygame.init = _vita_pygame_init
 _original_set_mode = pygame.display.set_mode
 
 def _vita_set_mode(size=(960, 544), flags=0, *args, **kwargs):
+    global _VITA_WINDOW_CREATION_FAILED
     # The Vita driver is inherently full-screen. Do not request OpenGL or
     # retry window creation with a second SDL window if the first fails.
     # PYGAME_SDL2_AVOID_GL above makes pygame_sdl2 omit its implicit GL flag.
@@ -592,6 +597,7 @@ def _vita_set_mode(size=(960, 544), flags=0, *args, **kwargs):
     try:
         return _original_set_mode((960, 544), 0)
     except Exception:
+        _VITA_WINDOW_CREATION_FAILED = True
         _boot_note("Vita SDL window creation failed:")
         _boot_note(traceback.format_exc())
         raise
