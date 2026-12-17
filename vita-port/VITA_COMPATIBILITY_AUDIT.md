@@ -48,3 +48,10 @@ No physical PS Vita was available to this build environment. The following canno
 - Save persistence after app/device restart and uninstall/reinstall.
 
 A successful native compilation and passing host tests do not prove physical Vita compatibility. Mark hardware acceptance complete only after testing on a real device and recording the device/firmware, results, and any fixes.
+
+
+## Startup diagnostics follow-up, December 17, 2026
+
+The original shim sent exceptions through the Ren'Py native launcher, which has no Vita console window. The game's generic error dialog attempted Tkinter, a desktop-only dependency absent from the Vita image. As a result, errors caught during app construction could appear as a short splash followed by a silent return to LiveArea.
+
+The updated branch keeps stdout and stderr in ux0:data/ArcadeBlock/boot.log, records startup checkpoints, changes to ux0:app/ABLK00001 before executing the app, and routes handled errors to a Pygame-based Vita panel. This gives a persistent cause when a native or Python failure remains. It does not substitute for checking the resulting log on the actual device.

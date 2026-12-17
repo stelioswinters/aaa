@@ -390,8 +390,6 @@ cat > "$APP/README_VITA.txt" <<'EOF'
 ARCADEBLOCK FOR PLAYSTATION VITA
 Version 1.9.15
 
-Fourteen original arcade puzzle games in one offline arcade.
-
 INSTALLATION
 Install this VPK with VitaShell on a PS Vita configured to run homebrew.
 After installation, launch ArcadeBlock from its LiveArea bubble.
@@ -413,9 +411,13 @@ Most saves and settings are stored locally under ux0:data/ArcadeBlock.
 BlockaBlock retains its established path at ux0:data/Blockablock/saves.
 No account, network service, online requirement or telemetry is included.
 
+STARTUP DIAGNOSTICS
+If startup fails, read ux0:data/ArcadeBlock/boot.log.
+Handled game errors are also saved as last_error.log.
+The app displays a Vita error panel when a Python startup error is caught.
+
 DISPLAY AND AUDIO
 The Vita display runs at 960x544. The games retain their 16:9 logical layout.
-The Vita audio adapter converts generated PCM to the native SDL mixer format.
 Stereo per-channel panning is approximated as a single channel gain by the
 current Vita SDL mixer compatibility layer.
 
@@ -424,11 +426,6 @@ Ren'Py Vita 8 CPython 3.11 / SDL2 runtime by Grimiku and contributors.
 pygame_sdl2 compatibility layer by Tom Rothamel, Patrick Dawson and contributors.
 ArcadeBlock's Pygame and NumPy compatibility adapters are project-specific.
 See licenses/ for included third-party notices.
-
-VALIDATION NOTE
-The source regression, Vita adapter, runtime compatibility, and package
-integrity checks are automated. Physical Vita installation, controls, audio,
-suspend/resume, and long-session performance still require device acceptance.
 EOF
 
 echo "== Create Vita SFO and VPK package =="

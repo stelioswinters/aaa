@@ -10,6 +10,8 @@ import math
 import os
 import runpy
 import sys
+import time
+import traceback
 
 # Vita app storage is persistent and writable. The app0: mount is read-only.
 os.environ.setdefault("LOCALAPPDATA", "ux0:data")
@@ -20,14 +22,121 @@ os.environ.setdefault("SDL_MOUSE_TOUCH_EVENTS", "1")
 
 # Ren'Py-Vita-8 unmounts app0: before starting Python and addresses the
 # installed application by its ux0:app title-ID path.
-APP_HOME = "ux0:app/ABLK00001"
 
-import pygame_sdl2
-pygame_sdl2.import_as_pygame()
-import pygame
-import pygame_sdl2.sndarray as _vita_sndarray
-pygame.sndarray = _vita_sndarray
-sys.modules["pygame.sndarray"] = _vita_sndarray
+APP_HOME = "ux0:app/ABLK00001"
+BOOT_LOG_PATH = "ux0:data/ArcadeBlock/boot.log"
+_BOOT_LOG = None
+_ERROR_SCREEN_SHOWN = False
+_IS_VITA = (sys.platform == "vita" or os.path.isfile(APP_HOME + "/eboot.bin"))
+
+def _boot_note(message):
+    if _BOOT_LOG is None:
+        return
+    try:
+        _BOOT_LOG.write(str(message) + "\\n")
+        _BOOT_LOG.flush()
+    except Exception:
+        pass
+
+if _IS_VITA:
+    try:
+        os.makedirs("ux0:data/ArcadeBlock", exist_ok=True)
+        _BOOT_LOG = open(BOOT_LOG_PATH, "w", encoding="utf-8", buffering=1)
+        sys.stdout = _BOOT_LOG
+        sys.stderr = _BOOT_LOG
+    except Exception:
+        _BOOT_LOG = None
+
+_boot_note("ArcadeBlock Vita Python shim started")
+_boot_note("platform=" + sys.platform)
+_boot_note("app_home=" + APP_HOME)
+
+
+_boot_note("Importing pygame_sdl2")
+try:
+    import pygame_sdl2
+    pygame_sdl2.import_as_pygame()
+    import pygame
+    import pygame_sdl2.sndarray as _vita_sndarray
+    pygame.sndarray = _vita_sndarray
+    sys.modules["pygame.sndarray"] = _vita_sndarray
+    _boot_note("pygame_sdl2 and pygame imported")
+except BaseException:
+    _boot_note("FATAL: could not import Vita multimedia modules")
+    _boot_note(traceback.format_exc())
+    raise
+
+
+def _show_boot_error(title, message):
+    """Show a readable Vita error panel and leave the full traceback on disk."""
+    global _ERROR_SCREEN_SHOWN
+    _ERROR_SCREEN_SHOWN = True
+    _boot_note("ERROR: " + str(title))
+    _boot_note(str(message))
+    pg = sys.modules.get("pygame")
+    if pg is None:
+        return
+    try:
+        try:
+            if not pg.display.get_init():
+                pg.display.init()
+        except Exception:
+            pass
+        screen = pg.display.get_surface()
+        if screen is None:
+            screen = pg.display.set_mode((960, 544), getattr(pg, "FULLSCREEN", 0))
+        screen.fill((11, 16, 31))
+        pg.draw.rect(screen, (27, 38, 63), (28, 28, 904, 488), 0)
+        pg.draw.rect(screen, (72, 179, 220), (28, 28, 904, 5), 0)
+        title_font = pg.font.Font(None, 34)
+        body_font = pg.font.Font(None, 22)
+        hint_font = pg.font.Font(None, 18)
+        title_surface = title_font.render("ARCADEBLOCK COULD NOT START", True, (242, 247, 255))
+        screen.blit(title_surface, (58, 58))
+        pg.draw.rect(screen, (54, 72, 104), (58, 112, 844, 2), 0)
+        text = (str(message).strip() or "An unknown startup error occurred.")
+        text = text.replace("\\r", " ").replace("\\n", " ")
+        max_width = 820
+        lines = []
+        current = ""
+        for word in text.split():
+            candidate = word if not current else current + " " + word
+            if body_font.size(candidate)[0] <= max_width:
+                current = candidate
+            else:
+                if current:
+                    lines.append(current)
+                current = word
+        if current:
+            lines.append(current)
+        for index, line in enumerate(lines[:11]):
+            surface = body_font.render(line, True, (210, 220, 237))
+            screen.blit(surface, (58, 142 + index * 29))
+        log_line = hint_font.render("Diagnostic saved to ux0:data/ArcadeBlock/boot.log", True, (111, 201, 220))
+        screen.blit(log_line, (58, 472))
+        hint = hint_font.render("Press Cross or Circle to close", True, (179, 190, 210))
+        screen.blit(hint, (58, 495))
+        pg.display.flip()
+        started = time.time()
+        while time.time() - started < 45:
+            for event in pg.event.get():
+                if event.type == getattr(pg, "QUIT", -1):
+                    return
+                if event.type == getattr(pg, "KEYDOWN", -2):
+                    if getattr(event, "key", None) in (
+                        getattr(pg, "K_RETURN", -3),
+                        getattr(pg, "K_ESCAPE", -4),
+                    ):
+                        return
+                if event.type == getattr(pg, "MOUSEBUTTONDOWN", -5):
+                    return
+            pg.time.wait(50)
+    except Exception:
+        _boot_note("Could not draw the Vita startup error panel:")
+        _boot_note(traceback.format_exc())
+
+
+sys._arcadeblock_error_dialog = _show_boot_error
 
 
 class Vector2:
@@ -470,5 +579,35 @@ pygame.display.set_caption = lambda *args, **kwargs: None
 
 APP_SOURCE = os.path.join(APP_HOME, "ArcadeBlock_1.9.15.py")
 sys.argv = ["ArcadeBlock"]
-sys.path.insert(0, APP_HOME)
-runpy.run_path(APP_SOURCE, run_name="__main__")
+if APP_HOME not in sys.path:
+    sys.path.insert(0, APP_HOME)
+
+_boot_note("source_path=" + APP_SOURCE)
+try:
+    os.chdir(APP_HOME)
+    _boot_note("working directory set to app home")
+    runpy.run_path(APP_SOURCE, run_name="__main__")
+    _boot_note("ArcadeBlock entry script returned")
+except SystemExit as exc:
+    code = getattr(exc, "code", 0)
+    _boot_note("ArcadeBlock exited with code " + repr(code))
+    if code not in (None, 0, False) and not _ERROR_SCREEN_SHOWN:
+        _show_boot_error("ArcadeBlock startup failed",
+                         "The game stopped with exit code " + repr(code) +
+                         ". See ux0:data/ArcadeBlock/boot.log.")
+    raise
+except BaseException as exc:
+    _boot_note("FATAL: unhandled exception while running ArcadeBlock")
+    _boot_note(traceback.format_exc())
+    _show_boot_error("ArcadeBlock startup failed",
+                     type(exc).__name__ + ": " + str(exc) +
+                     "\\nFull details: ux0:data/ArcadeBlock/boot.log")
+    raise
+finally:
+    _boot_note("Vita Python shim shutdown")
+    if _BOOT_LOG is not None:
+        try:
+            _BOOT_LOG.flush()
+            _BOOT_LOG.close()
+        except Exception:
+            pass
