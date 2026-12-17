@@ -20,6 +20,13 @@ os.environ.setdefault("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0")
 os.environ.setdefault("SDL_TOUCH_MOUSE_EVENTS", "1")
 os.environ.setdefault("SDL_MOUSE_TOUCH_EVENTS", "1")
 
+# pygame_sdl2 creates an OpenGL window by default, even when set_mode() is
+# called without OPENGL. SDL's standard Vita video driver does not support
+# that default OpenGL path unless its optional PVR GL backend is configured.
+# ArcadeBlock renders into software Pygame surfaces, so explicitly request a
+# normal SDL/Vita window before pygame_sdl2 is imported or creates a window.
+os.environ["PYGAME_SDL2_AVOID_GL"] = "1"
+
 # Ren'Py-Vita-8 unmounts app0: before starting Python and addresses the
 # installed application by its ux0:app title-ID path.
 
@@ -577,10 +584,17 @@ pygame.init = _vita_pygame_init
 _original_set_mode = pygame.display.set_mode
 
 def _vita_set_mode(size=(960, 544), flags=0, *args, **kwargs):
+    # The Vita driver is inherently full-screen. Do not request OpenGL or
+    # retry window creation with a second SDL window if the first fails.
+    # PYGAME_SDL2_AVOID_GL above makes pygame_sdl2 omit its implicit GL flag.
+    _boot_note("Creating software display window 960x544; avoid_gl=" +
+               os.environ.get("PYGAME_SDL2_AVOID_GL", "unset"))
     try:
-        return _original_set_mode((960, 544), pygame.FULLSCREEN)
-    except Exception:
         return _original_set_mode((960, 544), 0)
+    except Exception:
+        _boot_note("Vita SDL window creation failed:")
+        _boot_note(traceback.format_exc())
+        raise
 
 pygame.display.set_mode = _vita_set_mode
 pygame.display.set_caption = lambda *args, **kwargs: None
