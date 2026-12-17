@@ -106,10 +106,12 @@ vita-libs-gen \
   "$PVR_SRC/lib/vitasdk_out/GLESv1_CM.yml" \
   "$PVR_STUB_DIR"
 make -C "$PVR_STUB_DIR" -j2
-cp "$PVR_STUB_DIR"/libgpu_es4_ext_stub*.a "$VITASDK/arm-vita-eabi/lib/"
-cp "$PVR_STUB_DIR"/libIMGEGL_stub*.a "$VITASDK/arm-vita-eabi/lib/"
-cp "$PVR_STUB_DIR"/libGLESv2_stub*.a "$VITASDK/arm-vita-eabi/lib/"
-cp "$PVR_STUB_DIR"/libGLESv1_CM_stub*.a "$VITASDK/arm-vita-eabi/lib/"
+# vita-libs-gen adds a leading "lib" to the YAML library key. These YML
+# names already start with "lib", so the generated archives are "liblib...".
+# Install every generated strong/weak archive without renaming it, matching
+# the upstream Ren'Py CMake link names such as libgpu_es4_ext_stub_weak.
+find "$PVR_STUB_DIR" -maxdepth 1 -name '*.a' -print -quit | grep -q .
+cp "$PVR_STUB_DIR"/*.a "$VITASDK/arm-vita-eabi/lib/"
 
 # The PVR binary runtime bundle is separate from the development headers.
 PVR_ZIP="$RUNNER_TEMP/RenPy_Vita_8_v0.2.1_PVR.zip"
