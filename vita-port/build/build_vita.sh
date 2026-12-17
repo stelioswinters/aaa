@@ -259,10 +259,25 @@ anchor = "mkdir -p tmp_build\n"
 if "vita-port/runtime/numpy.py" not in s:
     if anchor not in s: raise SystemExit("Temporary Python directory not found")
     s = s.replace(anchor, anchor + 'cp "$GITHUB_WORKSPACE/vita-port/runtime/numpy.py" tmp_build/numpy.py\n', 1)
-old_rm = "rm tinyfiledialogs.c _renpytfd.c sdl2.c pygame_sdl2.mixer.c pygame_sdl2.font.c pygame_sdl2.mixer_music.c"
-new_rm = "rm tinyfiledialogs.c _renpytfd.c sdl2.c"
-if old_rm not in s: raise SystemExit("Pygame C-module removal line not found")
-script.write_text(s.replace(old_rm, new_rm, 1))
+# Normalize the upstream removal line robustly across whitespace changes.
+lines = s.splitlines()
+patched_lines = []
+found_remove = False
+for line in lines:
+    if ("tinyfiledialogs.c" in line and "_renpytfd.c" in line
+            and "pygame_sdl2.mixer.c" in line and "pygame_sdl2.font.c" in line):
+        patched_lines.append("rm -f tinyfiledialogs.c _renpytfd.c sdl2.c")
+        found_remove = True
+        continue
+    if "PYGAME_SDL2_STATIC=1" in line and "python3 setup.py" in line and "--name" not in line:
+        line = line.replace("python3 setup.py", "python3 setup.py --name", 1)
+    if "RENPY_STATIC=1" in line and "python3 setup.py" in line and "--name" not in line:
+        line = line.replace("python3 setup.py", "python3 setup.py --name", 1)
+    patched_lines.append(line)
+if not found_remove:
+    raise SystemExit("Could not locate upstream Pygame C-module removal command")
+script.write_text("\n".join(patched_lines) + "\n")
+
 PY
 
 echo "== Compile Python, Pygame and RenPy Vita runtime =="
