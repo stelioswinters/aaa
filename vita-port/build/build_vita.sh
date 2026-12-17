@@ -72,6 +72,105 @@ git clone --depth 1 --branch v0.2.1 --recurse-submodules https://github.com/Grim
 test "$(git -C "$REN" rev-parse HEAD)" = "6b028e46a67d9c4d7edffc35cb20c8c4adff88c3"
 cd "$REN"
 git submodule update --init --recursive
+
+# The PVR headers and runtime modules are part of the upstream PVR release
+# bundle, not the base VitaSDK package. Extract before configuring CMake.
+PVR_ZIP="$RUNNER_TEMP/RenPy_Vita_8_v0.2.1_PVR.zip"
+PVR_DIR="$RUNNER_TEMP/pvr-runtime"
+mkdir -p "$PVR_DIR"
+curl --fail --location --retry 5 --retry-delay 3 \
+  "https://github.com/Grimiku/RenPy-Vita-8/releases/download/v0.2.1/RenPy_Vita_8_v0.2.1_PVR.zip" \
+  --output "$PVR_ZIP"
+echo "139a48dbcf7c8766a0ba7ada4e7db12a52d45b7600ce211f1b7c7ff15b16826e  $PVR_ZIP" | sha256sum --check
+unzip -q "$PVR_ZIP" -d "$PVR_DIR"
+PVR_HINT_HEADER="$(find "$PVR_DIR" -type f -path '*/gpu_es4/psp2_pvr_hint.h' -print -quit)"
+test -n "$PVR_HINT_HEADER" || {
+  echo "PVR runtime archive does not contain gpu_es4/psp2_pvr_hint.h"
+  exit 1
+}
+PVR_INCLUDE_DIR="$(dirname "$(dirname "$PVR_HINT_HEADER")")"
+export PVR_INCLUDE_DIR
+
+# Apply small VitaSDK API compatibility fixes to the Ren'Py Vita movie helper.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("renpy-8/module/renpy_vita.c")
+s = p.read_text()
+if "#include <malloc.h>" not in s:
+    s = s.replace("#include <stdlib.h>\\n", "#include <stdlib.h>\\n#include <malloc.h>\\n", 1)
+
+old_streams = """        int n = sceAvPlayerStreamCount(movie_player);
+        printf("Stream count: %d\\n", n);
+
+        for (int i = 0; i < n; i++) {
+            sceAvPlayerGetStreamInfo(movie_player, i, &info);
+
+            if (info.type == SCE_AVPLAYER_AUDIO) {
+                printf("Video: audio stream: freq=%d, channels=%d\\n",
+                        info.details.audio.sampleRate, info.details.audio.channelCount);
+
+                // Enable
+                printf("Enable audio stream\\n");
+                sceAvPlayerEnableStream(movie_player, i);
+            } else if (info.type == SCE_AVPLAYER_VIDEO) {
+                printf("Video: video stream: width=%d, height=%d, lang=%d\\n",
+                        info.details.video.width, info.details.video.height, info.details.video.languageCode);
+
+                // Enable
+                printf("Enable video stream\\n");
+                sceAvPlayerEnableStream(movie_player, i);
+            }
+        }
+"""
+new_streams = """        int n = 0;
+        // VitaSDK's public AVPlayer API exposes GetStreamInfo but not the
+        // older StreamCount/EnableStream calls used by this upstream source.
+        // Query a bounded range and let AVPlayer select its default streams.
+        for (int i = 0; i < 16; i++) {
+            memset(&info, 0, sizeof(SceAvPlayerStreamInfo));
+            if (sceAvPlayerGetStreamInfo(movie_player, i, &info) < 0) {
+                break;
+            }
+            n++;
+            if (info.type == SCE_AVPLAYER_AUDIO) {
+                printf("Video: audio stream: freq=%d, channels=%d\\n",
+                        info.details.audio.sampleRate, info.details.audio.channelCount);
+            } else if (info.type == SCE_AVPLAYER_VIDEO) {
+                printf("Video: video stream: width=%d, height=%d, lang=%d\\n",
+                        info.details.video.width, info.details.video.height, info.details.video.languageCode);
+            }
+        }
+        printf("Stream count (queried): %d\\n", n);
+"""
+if old_streams not in s:
+    raise SystemExit("Could not locate old AVPlayer stream enumeration block")
+s = s.replace(old_streams, new_streams, 1)
+s = s.replace("uint8_t *src_slices[3] = { nv12_data,",
+              "const uint8_t *src_slices[3] = { nv12_data,", 1)
+p.write_text(s)
+
+# Patch CMake's include search path to include the PVR release's headers.
+cmake = Path("renpy-vita/CMakeLists.txt")
+cs = cmake.read_text()
+marker = '    "include/module/pygame_sdl2/src"\\n'
+if marker not in cs:
+    raise SystemExit("Could not locate Vita CMake include list")
+cs = cs.replace(marker, marker + '    "$ENV{PVR_INCLUDE_DIR}"\\n', 1)
+cmake.write_text(cs)
+
+# Avoid noisy distutils 'no commands supplied' messages. --name executes the
+# Cython generation pass, then exits without attempting a host-native build.
+runner = Path("renpy-vita/all_in_one.bash")
+rs = runner.read_text()
+rs = rs.replace("PYGAME_SDL2_STATIC=1 python3 setup.py\\n",
+                "PYGAME_SDL2_STATIC=1 python3 setup.py --name\\n", 1)
+rs = rs.replace("RENPY_DEPS_INSTALL=$VITASDK/arm-vita-eabi RENPY_STATIC=1 python3 setup.py\\n",
+                "RENPY_DEPS_INSTALL=$VITASDK/arm-vita-eabi RENPY_STATIC=1 python3 setup.py --name\\n", 1)
+rs = rs.replace("rm tinyfiledialogs.c _renpytfd.c sdl2.c pygame_sdl2.mixer.c pygame_sdl2.font.c pygame_sdl2.mixer_music.c",
+                "rm -f tinyfiledialogs.c _renpytfd.c sdl2.c pygame_sdl2.mixer.c pygame_sdl2.font.c pygame_sdl2.mixer_music.c", 1)
+runner.write_text(rs)
+PY
+
 cp "$ROOT/vita-port/runtime/sndarray.py" pygame_sdl2/src/pygame_sdl2/sndarray.py
 
 # pygame_sdl2 accepts Pygame's fill(..., special_flags=...) argument but its
@@ -154,15 +253,7 @@ with ZipFile("DistributionTool/lib/python311.zip") as z:
 PY
 
 
-echo "== Obtain PVR system modules for the Vita runtime =="
-PVR_ZIP="$RUNNER_TEMP/RenPy_Vita_8_v0.2.1_PVR.zip"
-PVR_DIR="$RUNNER_TEMP/pvr-runtime"
-mkdir -p "$PVR_DIR"
-curl --fail --location --retry 5 --retry-delay 3 \
-  "https://github.com/Grimiku/RenPy-Vita-8/releases/download/v0.2.1/RenPy_Vita_8_v0.2.1_PVR.zip" \
-  --output "$PVR_ZIP"
-echo "139a48dbcf7c8766a0ba7ada4e7db12a52d45b7600ce211f1b7c7ff15b16826e  $PVR_ZIP" | sha256sum --check
-unzip -q "$PVR_ZIP" -d "$PVR_DIR"
+echo "== Reuse the already verified PVR runtime modules =="
 MODULE_SOURCE="$(find "$PVR_DIR" -type f -name libgpu_es4_ext.suprx -print -quit)"
 test -n "$MODULE_SOURCE"
 MODULE_DIR="$(dirname "$MODULE_SOURCE")"
