@@ -55,3 +55,8 @@ A successful native compilation and passing host tests do not prove physical Vit
 The original shim sent exceptions through the Ren'Py native launcher, which has no Vita console window. The game's generic error dialog attempted Tkinter, a desktop-only dependency absent from the Vita image. As a result, errors caught during app construction could appear as a short splash followed by a silent return to LiveArea.
 
 The updated branch keeps stdout and stderr in ux0:data/ArcadeBlock/boot.log, records startup checkpoints, changes to ux0:app/ABLK00001 before executing the app, and routes handled errors to a Pygame-based Vita panel. This gives a persistent cause when a native or Python failure remains. It does not substitute for checking the resulting log on the actual device.
+
+
+## Confirmed device startup failure and fix, December 17, 2026
+
+The user's device log reached the Python game entry point successfully. The first fatal exception was `RuntimeError: Could not determine home directory` from `pathlib.Path.home()` inside the fallback expression used by `user_data_dir()`. The XDG variable was already set, but the fallback is evaluated eagerly as a function argument. This occurred before `ArcadeBlockApp._set_display()`; the later `pygame_sdl2.error: Invalid window` came from the error-reporting screen trying to open a second display after startup had already aborted, and is not evidence that normal display initialization was attempted. The Vita-specific storage branch now avoids home-directory lookup entirely and the boot adapter supplies standard home environment fallbacks.

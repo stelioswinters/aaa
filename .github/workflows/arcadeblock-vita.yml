@@ -55,6 +55,7 @@ jobs:
           set -euo pipefail
           PYTHONPATH=vita-port/runtime python vita-port/tests/test_numpy_compat.py
           python vita-port/tests/test_vita_runtime_adapter.py
+          python vita-port/tests/test_vita_storage.py
           python vita-port/source/ArcadeBlock_1.9.15.py --check
           python vita-port/source/ArcadeBlock_1.9.15_STRESS_TESTS.py --seed 1990416
           bash vita-port/build/build_vita.sh

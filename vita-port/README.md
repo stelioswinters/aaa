@@ -46,3 +46,8 @@ Automated source, runtime-adapter, and package checks cannot replace physical ac
 ## Runtime notices
 
 The package includes the Ren'Py Vita 8 CPython/SDL runtime, pygame_sdl2, PVR modules, DejaVu fonts, and their applicable license notices under `licenses/`.
+
+
+## Vita startup and storage
+
+The Vita build explicitly uses `ux0:data` as its home fallback and data root. It does not depend on a Unix `HOME` entry being supplied by the Vita launcher. Startup diagnostics are written to `ux0:data/ArcadeBlock/boot.log`.

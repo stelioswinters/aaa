@@ -28,6 +28,14 @@ BOOT_LOG_PATH = "ux0:data/ArcadeBlock/boot.log"
 _BOOT_LOG = None
 _ERROR_SCREEN_SHOWN = False
 _IS_VITA = (sys.platform == "vita" or os.path.isfile(APP_HOME + "/eboot.bin"))
+# Vita does not create a Unix home directory for the application.
+# Provide the writable data mount for pathlib and third-party libraries that
+# consult HOME, while keeping ArcadeBlock's own XDG storage location explicit.
+if _IS_VITA:
+    if not os.environ.get("HOME"):
+        os.environ["HOME"] = "ux0:data"
+    if not os.environ.get("USERPROFILE"):
+        os.environ["USERPROFILE"] = "ux0:data"
 
 def _boot_note(message):
     if _BOOT_LOG is None:

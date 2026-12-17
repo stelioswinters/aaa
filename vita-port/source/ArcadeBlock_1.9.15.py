@@ -497,12 +497,18 @@ class _SilentSound:
 
 
 def user_data_dir() -> Path:
-    if os.name == "nt":
-        root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    if sys.platform == "vita":
+        # Vita has no per-user home directory. Avoid Path.home() entirely and
+        # use its writable data mount, even when HOME is absent.
+        root = Path(os.environ.get("XDG_DATA_HOME") or "ux0:data")
+    elif os.name == "nt":
+        local_data = os.environ.get("LOCALAPPDATA")
+        root = Path(local_data) if local_data else Path.home() / "AppData" / "Local"
     elif sys.platform == "darwin":
         root = Path.home() / "Library" / "Application Support"
     else:
-        root = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+        xdg_data = os.environ.get("XDG_DATA_HOME")
+        root = Path(xdg_data) if xdg_data else Path.home() / ".local" / "share"
     folder = root / APP_NAME
     folder.mkdir(parents=True, exist_ok=True)
 

@@ -61,3 +61,8 @@ The native build and host-side regression checks are automated. Physical Vita ac
 - Added a Vita-native error panel. Startup and handled runtime errors no longer rely on desktop Tk dialogs.
 - Replaced the previous framed icon and floating-block artwork with full-bleed, restrained block-grid artwork. Removed the LiveArea tagline; the app icon uses the full tile mark without a small monogram.
 - Automated checks cover the source and adapter. The error-panel and rendering changes still require confirmation on physical Vita hardware.
+
+
+## December 17, 2026 Vita home-directory correction
+
+The device startup log confirmed that `user_data_dir()` failed before the app created its display. The default argument to `os.environ.get("XDG_DATA_HOME", Path.home() / ...)` evaluated `Path.home()` even though XDG_DATA_HOME was set, and Vita has no configured Unix home. The Vita branch now selects the writable `ux0:data` root without calling Path.home(), the boot adapter supplies HOME/USERPROFILE fallbacks for libraries, and a regression test exercises the storage function with HOME removed and Path.home() forced to fail.
