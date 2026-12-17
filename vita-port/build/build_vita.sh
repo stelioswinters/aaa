@@ -194,6 +194,23 @@ cs = cs.replace(marker, marker + '    "$ENV{PVR_INCLUDE_DIR}"\n', 1)
 cs = cs.replace("  taihen_stub\n", "")
 if "taihen_stub" in cs:
     raise SystemExit("Unremoved taihen_stub linker dependency")
+
+# Static archives are order-sensitive with GNU ld. vorbisfile references
+# vorbis/ogg, and the LAME archive's bundled mpglib interface references
+# mpg123, so put each dependency after the archive that uses it.
+vorbis_order = "  vorbis\n  vorbisfile\n  ogg\n"
+if vorbis_order not in cs:
+    raise SystemExit("Could not locate Vorbis static-library order")
+cs = cs.replace(vorbis_order, "  vorbisfile\n  vorbis\n  ogg\n", 1)
+
+mp3_order = "  mpg123\n  FLAC\n  mikmod\n  opus\n  swresample \n  mp3lame\n  avutil \n"
+if mp3_order not in cs:
+    raise SystemExit("Could not locate MP3 static-library order")
+cs = cs.replace(
+    mp3_order,
+    "  FLAC\n  mikmod\n  opus\n  swresample \n  mp3lame\n  mpg123\n  avutil \n",
+    1,
+)
 cmake.write_text(cs)
 
 # Avoid noisy distutils 'no commands supplied' messages. --name executes the
