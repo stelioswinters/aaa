@@ -99,7 +99,7 @@ s = p.read_text()
 if "#include <malloc.h>" not in s:
     s = s.replace("#include <stdlib.h>\n", "#include <stdlib.h>\n#include <malloc.h>\n", 1)
 
-old_streams = """        int n = sceAvPlayerStreamCount(movie_player);
+old_streams = r"""        int n = sceAvPlayerStreamCount(movie_player);
         printf("Stream count: %d\n", n);
 
         for (int i = 0; i < n; i++) {
@@ -122,7 +122,7 @@ old_streams = """        int n = sceAvPlayerStreamCount(movie_player);
             }
         }
 """
-new_streams = """        int n = 0;
+new_streams = r"""        int n = 0;
         // VitaSDK's public AVPlayer API exposes GetStreamInfo but not the
         // older StreamCount/EnableStream calls used by this upstream source.
         // Query a bounded range and let AVPlayer select its default streams.
