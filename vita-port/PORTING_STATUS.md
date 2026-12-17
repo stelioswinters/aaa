@@ -66,3 +66,8 @@ The native build and host-side regression checks are automated. Physical Vita ac
 ## December 17, 2026 Vita home-directory correction
 
 The device startup log confirmed that `user_data_dir()` failed before the app created its display. The default argument to `os.environ.get("XDG_DATA_HOME", Path.home() / ...)` evaluated `Path.home()` even though XDG_DATA_HOME was set, and Vita has no configured Unix home. The Vita branch now selects the writable `ux0:data` root without calling Path.home(), the boot adapter supplies HOME/USERPROFILE fallbacks for libraries, and a regression test exercises the storage function with HOME removed and Path.home() forced to fail.
+
+
+## December 17, 2026 Vita pygame_sdl2 initialization correction
+
+The latest device log shows that storage initialization now succeeds and execution reaches font creation. The first fatal issue was that the shared startup helper called `pygame.get_init()`, an API not exposed at the top level by the bundled pygame_sdl2 compatibility package. That raised an exception before `pygame.init()` ran. The helper swallowed it and continued to the audio fallback, leaving the SDL and font subsystems uninitialized. The startup helper now calls the idempotent `pygame.init()` directly, explicitly initializes and verifies the display and font subsystems, and reports initialization failures instead of hiding them. The regression suite now simulates the pygame_sdl2 API without a top-level `get_init()` and checks that display and font initialization still occurs.
