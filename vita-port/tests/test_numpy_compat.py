@@ -66,8 +66,9 @@ def main():
     segment_mask = (t > 0.004) & (t < 0.010)
     segment = np.sin(2 * np.pi * 330.0 * t[segment_mask])
     mixed[segment_mask] += segment * 0.25
+    outside_mask = (t <= 0.004) | (t >= 0.010)
     assert np.any(mixed[segment_mask] != 0.0)
-    assert np.all(mixed[~segment_mask] == 0.0)
+    assert all(value == 0.0 for value in mixed[outside_mask])
 
     print("Vita NumPy compatibility tests passed.")
 
