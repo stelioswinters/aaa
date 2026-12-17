@@ -78,6 +78,93 @@ PY
 bash build_vita.sh
 bash compile_modules_vita.sh
 
+echo "== Rebuild SDL2 with Vita software-framebuffer support =="
+# VitaSDK's packaged SDL2 disables its framebuffer callbacks because of
+# high-framerate behavior. pygame_sdl2 uses SDL_GetWindowSurface in software
+# mode, so without the callbacks it cannot create its display surface. Keep
+# the normal GXM renderer enabled and restore the SDL Vita fallback framebuffer.
+SDL_VERSION="2.32.8"
+SDL_ARCHIVE="$RUNNER_TEMP/SDL2-$SDL_VERSION.tar.gz"
+SDL_SRC="$RUNNER_TEMP/SDL2-$SDL_VERSION"
+curl --fail --location --retry 5 --retry-delay 3 \
+  "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-$SDL_VERSION.tar.gz" \
+  --output "$SDL_ARCHIVE"
+echo "0ca83e9c9b31e18288c7ec811108e58bac1f1bb5ec6577ad386830eac51c787e  $SDL_ARCHIVE" | sha256sum --check
+tar -xzf "$SDL_ARCHIVE" -C "$RUNNER_TEMP"
+
+python3 - "$SDL_SRC" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+video = root / "src/video/vita/SDL_vitavideo.c"
+source = video.read_text()
+disabled = """    /*
+        // Disabled, causes issues on high-framerate updates. SDL still emulates this.
+        device->CreateWindowFramebuffer = VITA_CreateWindowFramebuffer;
+        device->UpdateWindowFramebuffer = VITA_UpdateWindowFramebuffer;
+        device->DestroyWindowFramebuffer = VITA_DestroyWindowFramebuffer;
+    */
+"""
+enabled = """    /* ArcadeBlock uses pygame_sdl2 software display surfaces. Retain the
+       Vita framebuffer fallback while leaving the native GXM renderer enabled. */
+    device->CreateWindowFramebuffer = VITA_CreateWindowFramebuffer;
+    device->UpdateWindowFramebuffer = VITA_UpdateWindowFramebuffer;
+    device->DestroyWindowFramebuffer = VITA_DestroyWindowFramebuffer;
+"""
+if disabled not in source:
+    raise SystemExit("Pinned SDL Vita framebuffer callback block changed")
+video.write_text(source.replace(disabled, enabled, 1))
+
+framebuffer = root / "src/video/vita/SDL_vitaframebuffer.c"
+source = framebuffer.read_text()
+old_alloc = """    if (sceKernelGetMemBlockBase(*uid, &mem) < 0) {
+        return NULL;
+    }
+"""
+new_alloc = """    if (sceKernelGetMemBlockBase(*uid, &mem) < 0) {
+        sceKernelFreeMemBlock(*uid);
+        *uid = -1;
+        return NULL;
+    }
+"""
+if old_alloc not in source:
+    raise SystemExit("Pinned SDL Vita GPU allocation block changed")
+source = source.replace(old_alloc, new_alloc, 1)
+old_buffer = """    data->buffer = vita_gpu_alloc(
+        SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
+        4 * SCREEN_W * SCREEN_H,
+        &data->buffer_uid);
+
+    // SDL_memset the buffer to black
+"""
+new_buffer = """    data->buffer_uid = -1;
+    data->buffer = vita_gpu_alloc(
+        SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
+        4 * SCREEN_W * SCREEN_H,
+        &data->buffer_uid);
+    if (!data->buffer) {
+        return SDL_SetError("Unable to allocate Vita software framebuffer");
+    }
+
+    // SDL_memset the buffer to black
+"""
+if old_buffer not in source:
+    raise SystemExit("Pinned SDL Vita framebuffer allocation call changed")
+framebuffer.write_text(source.replace(old_buffer, new_buffer, 1))
+PY
+
+SDL_BUILD="$SDL_SRC/build"
+cmake -S "$SDL_SRC" -B "$SDL_BUILD" \
+  -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" \
+  -DCMAKE_INSTALL_PREFIX="$VITASDK/arm-vita-eabi" \
+  -DCMAKE_BUILD_TYPE=Release -DSDL_TEST=OFF \
+  -DCMAKE_C_FLAGS="-std=gnu11 -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types" \
+  -DCMAKE_CXX_FLAGS="-std=gnu++11 -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types"
+cmake --build "$SDL_BUILD" --parallel 2
+cmake --install "$SDL_BUILD"
+test -s "$VITASDK/arm-vita-eabi/lib/libSDL2.a"
+
 echo "== Prepare RenPy Vita / pygame_sdl2 sources =="
 cd "$RUNNER_TEMP"
 git clone --depth 1 --branch v0.2.1 --recurse-submodules https://github.com/Grimiku/RenPy-Vita-8.git "$REN"
