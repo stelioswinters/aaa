@@ -27,8 +27,6 @@ The Vita must already be configured to run homebrew applications.
 
 Individual games may use different subsets of the shared controls. The original on-screen guides remain available.
 
-If startup fails, the Vita build keeps a diagnostic log at `ux0:data/ArcadeBlock/boot.log`; handled game errors are also saved as `last_error.log`. The launcher now shows a readable error panel instead of silently closing when a Python startup error is caught.
-
 ## Data and privacy
 
 Most saves and settings are stored locally under `ux0:data/ArcadeBlock`. BlockaBlock preserves its established save location at `ux0:data/Blockablock/saves`. The app has no account system, online requirement, network client, or telemetry.

@@ -33,7 +33,7 @@ def _boot_note(message):
     if _BOOT_LOG is None:
         return
     try:
-        _BOOT_LOG.write(str(message) + "\\n")
+        _BOOT_LOG.write(str(message) + "\n")
         _BOOT_LOG.flush()
     except Exception:
         pass
@@ -95,7 +95,7 @@ def _show_boot_error(title, message):
         screen.blit(title_surface, (58, 58))
         pg.draw.rect(screen, (54, 72, 104), (58, 112, 844, 2), 0)
         text = (str(message).strip() or "An unknown startup error occurred.")
-        text = text.replace("\\r", " ").replace("\\n", " ")
+        text = text.replace("\r", " ").replace("\n", " ")
         max_width = 820
         lines = []
         current = ""
@@ -584,8 +584,11 @@ if APP_HOME not in sys.path:
 
 _boot_note("source_path=" + APP_SOURCE)
 try:
-    os.chdir(APP_HOME)
-    _boot_note("working directory set to app home")
+    if _IS_VITA:
+        os.chdir(APP_HOME)
+        _boot_note("working directory set to app home")
+    else:
+        _boot_note("host adapter test: app working directory unchanged")
     runpy.run_path(APP_SOURCE, run_name="__main__")
     _boot_note("ArcadeBlock entry script returned")
 except SystemExit as exc:
