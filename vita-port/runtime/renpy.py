@@ -19,9 +19,11 @@ os.environ.setdefault("SDL_TOUCH_MOUSE_EVENTS", "1")
 os.environ.setdefault("SDL_MOUSE_TOUCH_EVENTS", "1")
 
 import pygame_sdl2
-import pygame_sdl2.sndarray
 pygame_sdl2.import_as_pygame()
 import pygame
+import pygame_sdl2.sndarray as _vita_sndarray
+pygame.sndarray = _vita_sndarray
+sys.modules["pygame.sndarray"] = _vita_sndarray
 
 
 class Vector2:
@@ -183,10 +185,10 @@ pygame.font.SysFont = _sys_font
 # arcade and all fourteen cartridges. SDL touch is exposed as mouse input.
 _BUTTON_KEYS = {}
 for _button, _key_name in (
-    ("CONTROLLER_BUTTON_A", "K_RETURN"),       # Cross: confirm
-    ("CONTROLLER_BUTTON_B", "K_ESCAPE"),       # Circle: back/pause
-    ("CONTROLLER_BUTTON_X", "K_SPACE"),        # Square: action/rotate
-    ("CONTROLLER_BUTTON_Y", "K_z"),            # Triangle: secondary action
+    ("CONTROLLER_BUTTON_A", "K_RETURN"),
+    ("CONTROLLER_BUTTON_B", "K_ESCAPE"),
+    ("CONTROLLER_BUTTON_X", "K_SPACE"),
+    ("CONTROLLER_BUTTON_Y", "K_z"),
     ("CONTROLLER_BUTTON_LEFTSHOULDER", "K_LSHIFT"),
     ("CONTROLLER_BUTTON_RIGHTSHOULDER", "K_x"),
     ("CONTROLLER_BUTTON_BACK", "K_TAB"),
@@ -234,7 +236,6 @@ def _event_get(*args, **kwargs):
                 result.append(_key_event(pygame.KEYDOWN if down else pygame.KEYUP, key))
                 continue
         if etype in (getattr(pygame, "JOYBUTTONDOWN", -997), getattr(pygame, "JOYBUTTONUP", -996)):
-            # Some Vita SDL builds expose controller buttons as raw joystick buttons.
             joystick_map = {
                 0: pygame.K_RETURN, 1: pygame.K_ESCAPE, 2: pygame.K_SPACE,
                 3: pygame.K_z, 4: pygame.K_LSHIFT, 5: pygame.K_x,
