@@ -140,6 +140,19 @@ def _draw_arc(surface, color, rect, start_angle, stop_angle, width=1):
 
 pygame.draw.arc = _draw_arc
 
+# pygame_sdl2 exposes SDL's Uint16 audio format code (AUDIO_S16SYS)
+# rather than Pygame's signed size value (-16). Translate on mixer open.
+_VITA_AUDIO_S16 = 0x8010  # Little-endian S16, the Vita's native audio format.
+_native_mixer_init = pygame.mixer.init
+
+def _vita_mixer_init(frequency=22050, size=-16, channels=2, buffer=4096, **kwargs):
+    if int(size) == -16:
+        size = _VITA_AUDIO_S16
+    return _native_mixer_init(frequency=frequency, size=size, channels=channels,
+                              buffer=buffer, **kwargs)
+
+pygame.mixer.init = _vita_mixer_init
+
 # pygame.mixer.Sound(buffer=...) accepts raw PCM in Pygame. pygame_sdl2.Sound
 # expects a file or readable WAV stream. Preserve isinstance() semantics.
 _NativeSound = pygame.mixer.Sound
@@ -159,7 +172,7 @@ class _Sound(metaclass=_SoundMeta):
                 buffer = bytes(buffer)
             spec = pygame.mixer.get_init() or (44100, -16, 2)
             rate, fmt, channels = int(spec[0]), int(spec[1]), int(spec[2])
-            if fmt != -16:
+            if fmt not in (-16, 16, _VITA_AUDIO_S16, 0x9010):
                 raise ValueError("Vita sound adapter expects signed 16-bit PCM")
             wav_buffer = io.BytesIO()
             with wave.open(wav_buffer, "wb") as wav:
