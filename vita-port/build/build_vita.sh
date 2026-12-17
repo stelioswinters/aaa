@@ -210,21 +210,22 @@ cs = cs.replace(
 # Static archives are order-sensitive with GNU ld. vorbisfile references
 # vorbis/ogg, opusfile references opus/ogg, and the LAME archive's bundled
 # mpglib interface references mpg123. Put providers after their consumers.
-vorbis_order = "  vorbis\n  vorbisfile\n  opus\n  ogg\n"
-if vorbis_order not in cs:
-    raise SystemExit("Could not locate Vorbis/Opus static-library order")
-cs = cs.replace(
-    vorbis_order,
-    "  vorbisfile\n  vorbis\n  opus\n  ogg\n",
-    1,
+# The pinned Ren'Py Vita 8 CMake file orders these archives as
+# vorbis, vorbisfile, ogg, mpg123, FLAC, mikmod, opus, swresample,
+# mp3lame, avutil. GNU ld is order-sensitive: put each consumer before
+# its providers so SDL2_mixer's transitive symbols resolve.
+audio_order = (
+    "  vorbis\\n  vorbisfile\\n  ogg\\n"
+    "  mpg123\\n  FLAC\\n  mikmod\\n  opus\\n"
+    "  swresample \\n  mp3lame\\n  avutil \\n"
 )
-
-mp3_order = "  mpg123\n  FLAC\n  mikmod\n  opus\n  swresample \n  mp3lame\n  avutil \n"
-if mp3_order not in cs:
-    raise SystemExit("Could not locate MP3 static-library order")
+if audio_order not in cs:
+    raise SystemExit("Could not locate pinned Ren'Py Vita audio-library block")
 cs = cs.replace(
-    mp3_order,
-    "  FLAC\n  mikmod\n  opus\n  swresample \n  mp3lame\n  mpg123\n  avutil \n",
+    audio_order,
+    "  vorbisfile\\n  vorbis\\n  ogg\\n"
+    "  FLAC\\n  mikmod\\n  opus\\n"
+    "  swresample \\n  mp3lame\\n  mpg123\\n  avutil \\n",
     1,
 )
 cmake.write_text(cs)
