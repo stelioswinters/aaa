@@ -8,6 +8,7 @@ REN="$RUNNER_TEMP/RenPy-Vita-8"
 echo "== Build patched CPython 3.11 for Vita =="
 git clone --depth 1 --branch patch-1 https://github.com/Grimiku/cpython-vita.git "$CPY"
 cd "$CPY"
+test "$(git rev-parse HEAD)" = "5dd178c51a7c844ba50279aa43eb82a3abf50b1f"
 python3 - <<'PY'
 from pathlib import Path
 p = Path("build_vita.sh")
@@ -33,7 +34,8 @@ bash compile_modules_vita.sh
 
 echo "== Prepare RenPy Vita / pygame_sdl2 sources =="
 cd "$RUNNER_TEMP"
-git clone --depth 1 --recurse-submodules https://github.com/Grimiku/RenPy-Vita-8.git "$REN"
+git clone --depth 1 --branch v0.2.1 --recurse-submodules https://github.com/Grimiku/RenPy-Vita-8.git "$REN"
+test "$(git -C "$REN" rev-parse HEAD)" = "6b028e46a67d9c4d7edffc35cb20c8c4adff88c3"
 cd "$REN"
 git submodule update --init --recursive
 cp "$ROOT/vita-port/runtime/sndarray.py" pygame_sdl2/src/pygame_sdl2/sndarray.py
