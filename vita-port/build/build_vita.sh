@@ -85,6 +85,14 @@ test "$(git -C "$REN" rev-parse HEAD)" = "6b028e46a67d9c4d7edffc35cb20c8c4adff88
 cd "$REN"
 git submodule update --init --recursive
 
+# Pygame_sdl2 adds SDL_WINDOW_OPENGL to every window unless this opt-out is
+# honored. The Vita app uses software surfaces, so its shim must set this
+# variable before creating a window. Fail the build if the pinned dependency
+# no longer implements the exact opt-out that the runtime relies on.
+PYGAME_DISPLAY="pygame_sdl2/src/pygame_sdl2/display.pyx"
+grep -Fq 'PYGAME_SDL2_AVOID_GL' "$PYGAME_DISPLAY"
+grep -Fq 'if int(_get_hint("PYGAME_SDL2_AVOID_GL", "0"))' "$PYGAME_DISPLAY"
+
 # PVR_PSP2 is not part of the stock VitaSDK bootstrap. Fetch its open
 # header/NID database and generate the weak import stubs needed by the PVR
 # renderer before configuring the Ren'Py executable.
