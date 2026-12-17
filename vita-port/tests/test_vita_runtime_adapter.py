@@ -5,6 +5,7 @@ a Vita, SDL display, or native multimedia libraries.
 """
 from __future__ import annotations
 
+import os
 import runpy
 import sys
 import types
@@ -154,13 +155,19 @@ def load_adapter():
 
     captured = {}
     original_run_path = runpy.run_path
+    old_avoid_gl = os.environ.get("PYGAME_SDL2_AVOID_GL")
     runpy.run_path = lambda path, **kwargs: captured.update(path=path, kwargs=kwargs)
     try:
         namespace = {"__name__": "__main__"}
         exec(compile(RUNTIME.read_text(encoding="utf-8"), str(RUNTIME), "exec"), namespace)
+        avoid_gl = os.environ.get("PYGAME_SDL2_AVOID_GL")
     finally:
         runpy.run_path = original_run_path
-    return namespace, pg, controller, captured
+        if old_avoid_gl is None:
+            os.environ.pop("PYGAME_SDL2_AVOID_GL", None)
+        else:
+            os.environ["PYGAME_SDL2_AVOID_GL"] = old_avoid_gl
+    return namespace, pg, controller, captured, avoid_gl
 
 
 def assert_event_list(events, expected):
@@ -169,7 +176,8 @@ def assert_event_list(events, expected):
 
 
 def main():
-    ns, pg, controller, captured = load_adapter()
+    ns, pg, controller, captured, avoid_gl = load_adapter()
+    assert avoid_gl == "1", avoid_gl
     assert captured["path"] == "ux0:app/ABLK00001/ArcadeBlock_1.9.15.py"
     assert captured["kwargs"] == {"run_name": "__main__"}
     assert callable(ns["_show_boot_error"])
@@ -235,7 +243,24 @@ def main():
     # Vita display is fixed to 960x544 regardless of desktop requests.
     pg.display.set_mode((1280, 720), 0)
     args, _kwargs = pg.display_calls[-1]
-    assert args == ((960, 544), pg.FULLSCREEN)
+    assert args == ((960, 544), 0), args
+    assert len(pg.display_calls) == 1, pg.display_calls
+
+    # Do not retry failed Vita window creation: the native backend supports
+    # one window, and a failed first creation may leave native state behind.
+    attempted = []
+    def fail_window(*args, **kwargs):
+        attempted.append((args, kwargs))
+        raise RuntimeError("expected synthetic window failure")
+    ns["_original_set_mode"] = fail_window
+    try:
+        ns["_vita_set_mode"]((640, 480), 0)
+    except RuntimeError as exc:
+        assert str(exc) == "expected synthetic window failure"
+    else:
+        raise AssertionError("Vita display error was swallowed")
+    assert len(attempted) == 1, attempted
+    assert attempted[0][0] == ((960, 544), 0), attempted
 
     # Signed Pygame 16-bit audio sizes are translated for SDL's native API.
     pg.mixer.pre_init(44100, -16, 2, 512)
