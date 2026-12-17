@@ -34,7 +34,7 @@ unsupported = (
     "#define HAVE_BROKEN_NICE ",
     "#define HAVE_NICE ",
 )
-config.write_text("\\n".join(line for line in lines if not line.startswith(unsupported)) + "\\n")
+config.write_text("\n".join(line for line in lines if not line.startswith(unsupported)) + "\n")
 PATCH
 make -j2"""
 s = s.replace(needle, patch_command, 1)
@@ -97,27 +97,27 @@ from pathlib import Path
 p = Path("renpy-8/module/renpy_vita.c")
 s = p.read_text()
 if "#include <malloc.h>" not in s:
-    s = s.replace("#include <stdlib.h>\\n", "#include <stdlib.h>\\n#include <malloc.h>\\n", 1)
+    s = s.replace("#include <stdlib.h>\n", "#include <stdlib.h>\n#include <malloc.h>\n", 1)
 
 old_streams = """        int n = sceAvPlayerStreamCount(movie_player);
-        printf("Stream count: %d\\n", n);
+        printf("Stream count: %d\n", n);
 
         for (int i = 0; i < n; i++) {
             sceAvPlayerGetStreamInfo(movie_player, i, &info);
 
             if (info.type == SCE_AVPLAYER_AUDIO) {
-                printf("Video: audio stream: freq=%d, channels=%d\\n",
+                printf("Video: audio stream: freq=%d, channels=%d\n",
                         info.details.audio.sampleRate, info.details.audio.channelCount);
 
                 // Enable
-                printf("Enable audio stream\\n");
+                printf("Enable audio stream\n");
                 sceAvPlayerEnableStream(movie_player, i);
             } else if (info.type == SCE_AVPLAYER_VIDEO) {
-                printf("Video: video stream: width=%d, height=%d, lang=%d\\n",
+                printf("Video: video stream: width=%d, height=%d, lang=%d\n",
                         info.details.video.width, info.details.video.height, info.details.video.languageCode);
 
                 // Enable
-                printf("Enable video stream\\n");
+                printf("Enable video stream\n");
                 sceAvPlayerEnableStream(movie_player, i);
             }
         }
@@ -133,14 +133,14 @@ new_streams = """        int n = 0;
             }
             n++;
             if (info.type == SCE_AVPLAYER_AUDIO) {
-                printf("Video: audio stream: freq=%d, channels=%d\\n",
+                printf("Video: audio stream: freq=%d, channels=%d\n",
                         info.details.audio.sampleRate, info.details.audio.channelCount);
             } else if (info.type == SCE_AVPLAYER_VIDEO) {
-                printf("Video: video stream: width=%d, height=%d, lang=%d\\n",
+                printf("Video: video stream: width=%d, height=%d, lang=%d\n",
                         info.details.video.width, info.details.video.height, info.details.video.languageCode);
             }
         }
-        printf("Stream count (queried): %d\\n", n);
+        printf("Stream count (queried): %d\n", n);
 """
 if old_streams not in s:
     raise SystemExit("Could not locate old AVPlayer stream enumeration block")
@@ -152,20 +152,20 @@ p.write_text(s)
 # Patch CMake's include search path to include the PVR release's headers.
 cmake = Path("renpy-vita/CMakeLists.txt")
 cs = cmake.read_text()
-marker = '    "include/module/pygame_sdl2/src"\\n'
+marker = '    "include/module/pygame_sdl2/src"\n'
 if marker not in cs:
     raise SystemExit("Could not locate Vita CMake include list")
-cs = cs.replace(marker, marker + '    "$ENV{PVR_INCLUDE_DIR}"\\n', 1)
+cs = cs.replace(marker, marker + '    "$ENV{PVR_INCLUDE_DIR}"\n', 1)
 cmake.write_text(cs)
 
 # Avoid noisy distutils 'no commands supplied' messages. --name executes the
 # Cython generation pass, then exits without attempting a host-native build.
 runner = Path("renpy-vita/all_in_one.bash")
 rs = runner.read_text()
-rs = rs.replace("PYGAME_SDL2_STATIC=1 python3 setup.py\\n",
-                "PYGAME_SDL2_STATIC=1 python3 setup.py --name\\n", 1)
-rs = rs.replace("RENPY_DEPS_INSTALL=$VITASDK/arm-vita-eabi RENPY_STATIC=1 python3 setup.py\\n",
-                "RENPY_DEPS_INSTALL=$VITASDK/arm-vita-eabi RENPY_STATIC=1 python3 setup.py --name\\n", 1)
+rs = rs.replace("PYGAME_SDL2_STATIC=1 python3 setup.py\n",
+                "PYGAME_SDL2_STATIC=1 python3 setup.py --name\n", 1)
+rs = rs.replace("RENPY_DEPS_INSTALL=$VITASDK/arm-vita-eabi RENPY_STATIC=1 python3 setup.py\n",
+                "RENPY_DEPS_INSTALL=$VITASDK/arm-vita-eabi RENPY_STATIC=1 python3 setup.py --name\n", 1)
 rs = rs.replace("rm tinyfiledialogs.c _renpytfd.c sdl2.c pygame_sdl2.mixer.c pygame_sdl2.font.c pygame_sdl2.mixer_music.c",
                 "rm -f tinyfiledialogs.c _renpytfd.c sdl2.c pygame_sdl2.mixer.c pygame_sdl2.font.c pygame_sdl2.mixer_music.c", 1)
 runner.write_text(rs)
