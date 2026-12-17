@@ -188,6 +188,12 @@ marker = '    "include/module/pygame_sdl2/src"\n'
 if marker not in cs:
     raise SystemExit("Could not locate Vita CMake include list")
 cs = cs.replace(marker, marker + '    "$ENV{PVR_INCLUDE_DIR}"\n', 1)
+# The upstream CMake file links taihen_stub, but the complete Ren'Py Vita
+# source tree contains no taiHEN calls or symbols. VSH bridge calls are linked
+# by SceVshBridge_stub below, so this stale dependency is unnecessary.
+cs = cs.replace("  taihen_stub\n", "")
+if "taihen_stub" in cs:
+    raise SystemExit("Unremoved taihen_stub linker dependency")
 cmake.write_text(cs)
 
 # Avoid noisy distutils 'no commands supplied' messages. --name executes the
