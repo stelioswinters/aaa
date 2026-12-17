@@ -1,0 +1,60 @@
+name: ArcadeBlock PS Vita Build
+
+on:
+  push:
+    branches:
+      - arcadeblock-vita-port
+    paths:
+      - "vita-port/**"
+      - ".github/workflows/arcadeblock-vita.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build native Vita VPK
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout port branch
+        uses: actions/checkout@v4
+      - name: Set up host Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install Linux build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build git curl wget rsync p7zip-full zip unzip pkg-config bzip2 libssl-dev libffi-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev liblzma-dev libgdbm-dev libncursesw5-dev libexpat1-dev uuid-dev fonts-dejavu-core
+      - name: Install Cython and image tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "Cython==0.29.37" "Pillow>=10,<13"
+      - name: Install VitaSDK and native libraries
+        run: |
+          set -euo pipefail
+          export VITASDK="$RUNNER_TEMP/vitasdk"
+          curl --fail --location --retry 5 https://github.com/vitasdk/vdpm/releases/download/v0.1.6/bootstrap-vitasdk.sh --output "$RUNNER_TEMP/bootstrap-vitasdk.sh"
+          bash "$RUNNER_TEMP/bootstrap-vitasdk.sh" --install-dir "$VITASDK"
+          echo "$VITASDK/bin" >> "$GITHUB_PATH"
+          echo "VITASDK=$VITASDK" >> "$GITHUB_ENV"
+          export PATH="$VITASDK/bin:$PATH"
+          vdpm install bzip2 expat ffmpeg flac freetype fribidi harfbuzz lame libintl libjpeg-turbo libmikmod libogg libpng libvorbis libwebp mpg123 openssl-1.1.1 opus sdl2 sdl2_gfx sdl2_image sdl2_mixer sdl2_ttf zlib
+      - name: Run source regression suite and build VPK
+        run: |
+          set -euo pipefail
+          python vita-port/source/ArcadeBlock_1.9.15.py --check
+          python vita-port/source/ArcadeBlock_1.9.15_STRESS_TESTS.py --seed 1990416
+          bash vita-port/build/build_vita.sh
+      - name: Upload VPK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArcadeBlock_Vita
+          path: |
+            ArcadeBlock_Vita.vpk
+            ArcadeBlock_Vita.sha256
+          if-no-files-found: error
+          retention-days: 30
