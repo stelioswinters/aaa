@@ -75,3 +75,12 @@ The latest device log proves the earlier home-directory and pygame initializatio
 ## Software display surface follow-up
 
 Inspection of the pinned VitaSDK SDL2 build showed that its Vita video backend leaves the software framebuffer callbacks disabled, while pygame_sdl2 calls `SDL_GetWindowSurface()` when no OpenGL context is used. To prevent the no-OpenGL fix from merely moving the failure to surface creation, the native build now rebuilds the exact SDL 2.32.8 VitaSDK package with the Vita framebuffer callbacks enabled. The native GXM renderer remains available. The framebuffer allocation path also checks for failed GPU-memory allocation and releases a memblock if address lookup fails. This patch is source- and build-validated; physical display behavior still needs Vita hardware confirmation.
+
+
+## Native build verification, December 17, 2026
+
+GitHub Actions build #60 passed from commit `856fcf2df747c077dbc6ebe21af1186ccf4fb7e7`. The job compiled all port Python files, passed Ruff's undefined-name scan, passed the storage and pygame_sdl2 initialization regression tests, passed the runtime adapter and NumPy compatibility tests, passed all fourteen launcher cartridge checks, and completed 193,570 deterministic stress checks.
+
+The native build verified the SDL 2.32.8 source archive checksum, compiled both patched Vita display files (`SDL_vitavideo.c` and `SDL_vitaframebuffer.c`), linked and installed `libSDL2.a`, linked `eboot.elf`, created the native `eboot.bin`, and passed VPK integrity and required-file validation. The artifact extracted and independently passed its SHA-256 check, ZIP CRC validation, 370-entry duplicate-path check, SFO/title-ID check, SELF header and embedded ELF checks, and required runtime/source/font/module checks.
+
+Physical PS Vita launch and gameplay remain unverified. Keep hardware acceptance open until the user confirms the new package starts on the device.
