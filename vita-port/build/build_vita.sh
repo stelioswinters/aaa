@@ -34,7 +34,7 @@ unsupported = (
     "#define HAVE_BROKEN_NICE ",
     "#define HAVE_NICE ",
 )
-config.write_text("\n".join(line for line in lines if not line.startswith(unsupported)) + "\n")
+config.write_text("\\n".join(line for line in lines if not line.startswith(unsupported)) + "\\n")
 PATCH
 make -j2"""
 s = s.replace(needle, patch_command, 1)
