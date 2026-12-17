@@ -392,26 +392,38 @@ def _ensure_audio_mixer(pygame) -> bool:
 
 
 def initialize_pygame(pygame) -> bool:
-    """Initialize Pygame with the audio format selected before pygame.init()."""
+    """Initialize Pygame and its required display and font subsystems.
+
+    pygame_sdl2 exposes init() but does not expose Pygame's top-level
+    get_init(). Calling that missing method here used to abort initialization
+    before SDL, video, or fonts were started on the Vita.
+    """
     try:
-        if not pygame.get_init():
-            try:
-                pygame.mixer.pre_init(44100, -16, 2, 512)
-            except Exception:
-                pass
-            pygame.init()
-        try:
-            if not pygame.display.get_init():
-                pygame.display.init()
-        except Exception:
-            pass
-        try:
-            if not pygame.font.get_init():
-                pygame.font.init()
-        except Exception:
-            pass
+        pygame.mixer.pre_init(44100, -16, 2, 512)
     except Exception:
-        return _ensure_audio_mixer(pygame)
+        pass
+
+    # pygame.init() is idempotent. pygame_sdl2 also uses it to run its
+    # registered SDL subsystem initializers.
+    pygame.init()
+
+    # Verify the subsystems used by the app instead of relying on the
+    # pygame-ce-only pygame.get_init() function.
+    try:
+        if not pygame.display.get_init():
+            pygame.display.init()
+    except Exception as exc:
+        raise RuntimeError("Unable to initialize the Pygame display subsystem") from exc
+
+    try:
+        if not pygame.font.get_init():
+            pygame.font.init()
+    except Exception as exc:
+        raise RuntimeError("Unable to initialize the Pygame font subsystem") from exc
+
+    if not pygame.font.get_init():
+        raise RuntimeError("The Pygame font subsystem is still not initialized")
+
     return _ensure_audio_mixer(pygame)
 
 
