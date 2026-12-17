@@ -1,0 +1,291 @@
+"""ArcadeBlock PS Vita boot shim for the Ren'Py-Vita-8 CPython/SDL runtime.
+
+This replaces the Ren'Py script launcher but retains the upstream Vita CPython
+bootstrap and pygame_sdl2 C extensions. It is an adaptation layer, not part of
+the upstream Ren'Py project.
+"""
+from __future__ import annotations
+
+import math
+import os
+import runpy
+import sys
+
+# Vita app storage is persistent and writable. The app0: mount is read-only.
+os.environ.setdefault("LOCALAPPDATA", "ux0:data")
+os.environ.setdefault("XDG_DATA_HOME", "ux0:data")
+os.environ.setdefault("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0")
+os.environ.setdefault("SDL_TOUCH_MOUSE_EVENTS", "1")
+os.environ.setdefault("SDL_MOUSE_TOUCH_EVENTS", "1")
+
+import pygame_sdl2
+import pygame_sdl2.sndarray
+pygame_sdl2.import_as_pygame()
+import pygame
+
+
+class Vector2:
+    __slots__ = ("x", "y")
+
+    def __init__(self, x=0.0, y=None):
+        if y is None:
+            if hasattr(x, "__len__"):
+                x, y = x[0], x[1]
+            else:
+                y = x
+        self.x, self.y = float(x), float(y)
+
+    def update(self, x, y=None):
+        if y is None:
+            x, y = x[0], x[1]
+        self.x, self.y = float(x), float(y)
+
+    def copy(self): return Vector2(self.x, self.y)
+    def length_squared(self): return self.x * self.x + self.y * self.y
+    def length(self): return math.sqrt(self.length_squared())
+    def normalize(self):
+        n = self.length()
+        return Vector2(self.x / n, self.y / n) if n else Vector2()
+    def normalize_ip(self): self.update(self.normalize())
+    def scale_to_length(self, length):
+        n = self.length()
+        if not n: raise ValueError("Cannot scale a zero-length vector")
+        factor = float(length) / n
+        self.x *= factor
+        self.y *= factor
+    def dot(self, other): return self.x * other[0] + self.y * other[1]
+    def distance_to(self, other): return (self - other).length()
+    def __iter__(self): return iter((self.x, self.y))
+    def __len__(self): return 2
+    def __getitem__(self, index): return (self.x, self.y)[index]
+    def __repr__(self): return f"Vector2({self.x}, {self.y})"
+    def __add__(self, other): return Vector2(self.x + other[0], self.y + other[1])
+    def __sub__(self, other): return Vector2(self.x - other[0], self.y - other[1])
+    def __mul__(self, value): return Vector2(self.x * value, self.y * value)
+    def __rmul__(self, value): return self.__mul__(value)
+    def __truediv__(self, value): return Vector2(self.x / value, self.y / value)
+    def __neg__(self): return Vector2(-self.x, -self.y)
+    def __iadd__(self, other): self.x += other[0]; self.y += other[1]; return self
+    def __isub__(self, other): self.x -= other[0]; self.y -= other[1]; return self
+    def __imul__(self, value): self.x *= value; self.y *= value; return self
+    def __itruediv__(self, value): self.x /= value; self.y /= value; return self
+
+
+pygame.Vector2 = Vector2
+
+# Pygame 2 rounded-rectangle arguments are not implemented by pygame_sdl2.
+# Retain geometry and borders, with square corners on the compact UI.
+_raw_rect = pygame.draw.rect
+
+def _draw_rect(surface, color, rect, width=0, **kwargs):
+    for name in (
+        "border_radius", "border_top_left_radius", "border_top_right_radius",
+        "border_bottom_left_radius", "border_bottom_right_radius",
+    ):
+        kwargs.pop(name, None)
+    return _raw_rect(surface, color, rect, width)
+
+pygame.draw.rect = _draw_rect
+
+# pygame_sdl2's ellipse() accepts center/radii rather than the Pygame Rect
+# contract. Use a short polygon approximation for the small ellipse details.
+_raw_lines = pygame.draw.lines
+_raw_line = pygame.draw.line
+
+def _draw_ellipse(surface, color, rect, width=0):
+    x, y, w, h = [int(v) for v in rect]
+    if w <= 0 or h <= 0:
+        return pygame.Rect(x, y, 0, 0)
+    cx, cy = x + w / 2.0, y + h / 2.0
+    rx, ry = max(0.5, w / 2.0), max(0.5, h / 2.0)
+    if width == 0:
+        for row in range(y, y + h + 1):
+            dy = (row - cy) / ry
+            if abs(dy) <= 1:
+                half = rx * math.sqrt(max(0.0, 1.0 - dy * dy))
+                _raw_line(surface, color, (int(cx-half), row), (int(cx+half), row), 1)
+    else:
+        points = []
+        for i in range(49):
+            a = (2.0 * math.pi * i) / 48.0
+            points.append((int(round(cx + math.cos(a) * rx)), int(round(cy + math.sin(a) * ry))))
+        _raw_lines(surface, color, True, points, max(1, int(width)))
+    return pygame.Rect(x, y, w, h)
+
+pygame.draw.ellipse = _draw_ellipse
+
+# MergeABlock is the only cartridge using arcs. pygame_sdl2 leaves draw.arc
+# unimplemented, so approximate it with a smooth polyline.
+def _draw_arc(surface, color, rect, start_angle, stop_angle, width=1):
+    x, y, w, h = [float(v) for v in rect]
+    cx, cy, rx, ry = x + w/2.0, y + h/2.0, w/2.0, h/2.0
+    span = stop_angle - start_angle
+    steps = max(8, min(96, int(abs(span) * max(rx, ry) / 5.0)))
+    points = []
+    for i in range(steps + 1):
+        angle = start_angle + span * i / steps
+        points.append((int(round(cx + math.cos(angle) * rx)), int(round(cy - math.sin(angle) * ry))))
+    return _raw_lines(surface, color, False, points, max(1, int(width)))
+
+pygame.draw.arc = _draw_arc
+
+# pygame.mixer.Sound(buffer=...) accepts raw PCM in Pygame. pygame_sdl2.Sound
+# expects a file or readable WAV stream. Preserve isinstance() semantics.
+_NativeSound = pygame.mixer.Sound
+
+class _SoundMeta(type):
+    def __instancecheck__(cls, instance):
+        return isinstance(instance, _NativeSound)
+
+class _Sound(metaclass=_SoundMeta):
+    def __new__(cls, file=None, buffer=None, **kwargs):
+        if buffer is not None:
+            import io
+            import wave
+            if isinstance(buffer, memoryview):
+                buffer = buffer.tobytes()
+            if not isinstance(buffer, (bytes, bytearray)):
+                buffer = bytes(buffer)
+            spec = pygame.mixer.get_init() or (44100, -16, 2)
+            rate, fmt, channels = int(spec[0]), int(spec[1]), int(spec[2])
+            if fmt != -16:
+                raise ValueError("Vita sound adapter expects signed 16-bit PCM")
+            wav_buffer = io.BytesIO()
+            with wave.open(wav_buffer, "wb") as wav:
+                wav.setnchannels(channels)
+                wav.setsampwidth(2)
+                wav.setframerate(rate)
+                wav.writeframes(bytes(buffer))
+            wav_buffer.seek(0)
+            file = wav_buffer
+        if file is None:
+            raise TypeError("Sound requires a file or PCM buffer")
+        return _NativeSound(file)
+
+pygame.mixer.Sound = _Sound
+
+# Desktop font discovery is unavailable on Vita. pygame_sdl2 bundles
+# DejaVuSans.ttf and can load it with Font(None, size).
+_NativeFont = pygame.font.Font
+
+def _sys_font(name, size, bold=False, italic=False):
+    font = _NativeFont(None, int(size))
+    try:
+        font.set_bold(bool(bold))
+        font.set_italic(bool(italic))
+    except Exception:
+        pass
+    return font
+
+pygame.font.SysFont = _sys_font
+
+# Translate Vita physical controls to the keyboard input already used by the
+# arcade and all fourteen cartridges. SDL touch is exposed as mouse input.
+_BUTTON_KEYS = {}
+for _button, _key_name in (
+    ("CONTROLLER_BUTTON_A", "K_RETURN"),       # Cross: confirm
+    ("CONTROLLER_BUTTON_B", "K_ESCAPE"),       # Circle: back/pause
+    ("CONTROLLER_BUTTON_X", "K_SPACE"),        # Square: action/rotate
+    ("CONTROLLER_BUTTON_Y", "K_z"),            # Triangle: secondary action
+    ("CONTROLLER_BUTTON_LEFTSHOULDER", "K_LSHIFT"),
+    ("CONTROLLER_BUTTON_RIGHTSHOULDER", "K_x"),
+    ("CONTROLLER_BUTTON_BACK", "K_TAB"),
+    ("CONTROLLER_BUTTON_START", "K_p"),
+    ("CONTROLLER_BUTTON_DPAD_UP", "K_UP"),
+    ("CONTROLLER_BUTTON_DPAD_DOWN", "K_DOWN"),
+    ("CONTROLLER_BUTTON_DPAD_LEFT", "K_LEFT"),
+    ("CONTROLLER_BUTTON_DPAD_RIGHT", "K_RIGHT"),
+):
+    _button_value = getattr(pygame, _button, None)
+    _key_value = getattr(pygame, _key_name, None)
+    if _button_value is not None and _key_value is not None:
+        _BUTTON_KEYS[int(_button_value)] = int(_key_value)
+
+_held_keys = set()
+_analog_keys = set()
+_original_event_get = pygame.event.get
+_original_key_get_pressed = pygame.key.get_pressed
+
+class _PressedKeys:
+    def __init__(self, native): self.native = native
+    def __getitem__(self, key):
+        key = int(key)
+        try: return bool(self.native[key]) or key in _held_keys or key in _analog_keys
+        except Exception: return key in _held_keys or key in _analog_keys
+    def __len__(self):
+        try: return len(self.native)
+        except Exception: return 512
+    def __iter__(self):
+        for i in range(len(self)):
+            yield self[i]
+
+def _key_event(event_type, key):
+    return pygame.event.Event(event_type, {"key": key, "mod": 0, "unicode": "", "repeat": False})
+
+def _event_get(*args, **kwargs):
+    result = []
+    for event in _original_event_get(*args, **kwargs):
+        etype = event.type
+        if etype in (getattr(pygame, "CONTROLLERBUTTONDOWN", -999), getattr(pygame, "CONTROLLERBUTTONUP", -998)):
+            key = _BUTTON_KEYS.get(int(getattr(event, "button", -1)))
+            if key is not None:
+                down = etype == pygame.CONTROLLERBUTTONDOWN
+                (_held_keys.add if down else _held_keys.discard)(key)
+                result.append(_key_event(pygame.KEYDOWN if down else pygame.KEYUP, key))
+                continue
+        if etype in (getattr(pygame, "JOYBUTTONDOWN", -997), getattr(pygame, "JOYBUTTONUP", -996)):
+            # Some Vita SDL builds expose controller buttons as raw joystick buttons.
+            joystick_map = {
+                0: pygame.K_RETURN, 1: pygame.K_ESCAPE, 2: pygame.K_SPACE,
+                3: pygame.K_z, 4: pygame.K_LSHIFT, 5: pygame.K_x,
+                6: pygame.K_TAB, 7: pygame.K_p,
+            }
+            key = joystick_map.get(int(getattr(event, "button", -1)))
+            if key is not None:
+                down = etype == pygame.JOYBUTTONDOWN
+                (_held_keys.add if down else _held_keys.discard)(int(key))
+                result.append(_key_event(pygame.KEYDOWN if down else pygame.KEYUP, int(key)))
+                continue
+        if etype == getattr(pygame, "CONTROLLERAXISMOTION", -995):
+            axis = int(getattr(event, "axis", -1))
+            value = int(getattr(event, "value", 0))
+            left_key = right_key = None
+            if axis == getattr(pygame, "CONTROLLER_AXIS_LEFTX", 0):
+                left_key, right_key = pygame.K_LEFT, pygame.K_RIGHT
+            elif axis == getattr(pygame, "CONTROLLER_AXIS_LEFTY", 1):
+                left_key, right_key = pygame.K_UP, pygame.K_DOWN
+            if left_key is not None:
+                active = left_key if value < -11000 else (right_key if value > 11000 else None)
+                previous = set(_analog_keys)
+                _analog_keys.discard(int(left_key))
+                _analog_keys.discard(int(right_key))
+                if active is not None:
+                    _analog_keys.add(int(active))
+                for key in previous - _analog_keys:
+                    result.append(_key_event(pygame.KEYUP, key))
+                for key in _analog_keys - previous:
+                    result.append(_key_event(pygame.KEYDOWN, key))
+                continue
+        result.append(event)
+    return result
+
+pygame.event.get = _event_get
+pygame.key.get_pressed = lambda: _PressedKeys(_original_key_get_pressed())
+
+# The native screen is fixed at 960x544. ArcadeBlock renders into virtual
+# 1280x720 surfaces and its existing viewport scaler presents them.
+_original_set_mode = pygame.display.set_mode
+
+def _vita_set_mode(size=(960, 544), flags=0, *args, **kwargs):
+    try:
+        return _original_set_mode((960, 544), pygame.FULLSCREEN)
+    except Exception:
+        return _original_set_mode((960, 544), 0)
+
+pygame.display.set_mode = _vita_set_mode
+pygame.display.set_caption = lambda *args, **kwargs: None
+
+APP_SOURCE = "app0:/ArcadeBlock_1.9.15.py"
+sys.argv = ["ArcadeBlock"]
+sys.path.insert(0, "app0:/")
+runpy.run_path(APP_SOURCE, run_name="__main__")
