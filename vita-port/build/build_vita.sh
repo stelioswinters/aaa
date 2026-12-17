@@ -18,6 +18,19 @@ new = 'CONFIG_SITE=config.site CFLAGS="-Wl,-q,-z,nocopyreloc" CPPFLAGS="-Wl,-q,-
 if old not in s:
     raise SystemExit("Vita CPython configure line not found")
 s = s.replace(old, new).replace("make -j$(nproc)", "make -j2")
+# Configure occasionally marks these POSIX APIs present while cross-compiling,
+# but Vita newlib has no declarations or implementations for them. Remove the
+# generated capability macros before compilation; ArcadeBlock never uses them.
+needle = "make -j2"
+if needle not in s:
+    raise SystemExit("Vita CPython build command not found")
+s = s.replace(
+    needle,
+    'sed -i -e "/^#define HAVE_GETPRIORITY /d" '
+    '-e "/^#define HAVE_SETPRIORITY /d" '
+    '-e "/^#define HAVE_BROKEN_NICE /d" pyconfig.h\\n' + needle,
+    1,
+)
 p.write_text(s)
 
 # Vita's newlib does not expose the POSIX process-priority calls. They are
