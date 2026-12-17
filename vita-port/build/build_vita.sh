@@ -334,9 +334,15 @@ python3 - <<'PY'
 from zipfile import ZipFile
 with ZipFile("DistributionTool/lib/python311.zip") as z:
     names = set(z.namelist())
-    for name in ("numpy.py", "pygame_sdl2/sndarray.py"):
-        if name not in names:
-            raise SystemExit("Runtime ZIP is missing " + name)
+    if "numpy.py" not in names:
+        raise SystemExit("Runtime ZIP is missing numpy.py")
+    # Upstream all_in_one.bash removes the source symlink after compileall
+    # and keeps the adjacent bytecode module in the runtime ZIP.
+    if not any(name in names for name in (
+        "pygame_sdl2/sndarray.py",
+        "pygame_sdl2/sndarray.pyc",
+    )):
+        raise SystemExit("Runtime ZIP is missing pygame_sdl2/sndarray.py or its bytecode")
 PY
 
 
