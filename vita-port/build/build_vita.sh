@@ -215,17 +215,17 @@ cs = cs.replace(
 # mp3lame, avutil. GNU ld is order-sensitive: put each consumer before
 # its providers so SDL2_mixer's transitive symbols resolve.
 audio_order = (
-    "  vorbis\\n  vorbisfile\\n  ogg\\n"
-    "  mpg123\\n  FLAC\\n  mikmod\\n  opus\\n"
-    "  swresample \\n  mp3lame\\n  avutil \\n"
+    "  vorbis\n  vorbisfile\n  ogg\n"
+    "  mpg123\n  FLAC\n  mikmod\n  opus\n"
+    "  swresample \n  mp3lame\n  avutil \n"
 )
 if audio_order not in cs:
     raise SystemExit("Could not locate pinned Ren'Py Vita audio-library block")
 cs = cs.replace(
     audio_order,
-    "  vorbisfile\\n  vorbis\\n  ogg\\n"
-    "  FLAC\\n  mikmod\\n  opus\\n"
-    "  swresample \\n  mp3lame\\n  mpg123\\n  avutil \\n",
+    "  vorbisfile\n  vorbis\n  ogg\n"
+    "  FLAC\n  mikmod\n  opus\n"
+    "  swresample \n  mp3lame\n  mpg123\n  avutil \n",
     1,
 )
 cmake.write_text(cs)
