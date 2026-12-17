@@ -48,6 +48,20 @@ for probe in ("ac_cv_func_getpriority=no", "ac_cv_func_setpriority=no"):
     if probe not in site_text:
         site_text += probe + "\n"
 site.write_text(site_text)
+
+# Vita's POSIX semaphore ABI is not compatible with CPython's optional
+# multiprocessing.SemLock implementation. ArcadeBlock uses no multiprocessing,
+# so leave the pure-Python package dormant and omit its unsupported C extension.
+setup = Path("Modules/Setup")
+setup_lines = setup.read_text().splitlines()
+patched = []
+for line in setup_lines:
+    if line.lstrip().startswith("_multiprocessing "):
+        patched.append("# Vita build: multiprocessing semaphore extension is unsupported")
+        patched.append("#" + line)
+    else:
+        patched.append(line)
+setup.write_text("\\n".join(patched) + "\\n")
 PY
 bash build_vita.sh
 bash compile_modules_vita.sh
