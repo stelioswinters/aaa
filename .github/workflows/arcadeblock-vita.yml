@@ -41,7 +41,7 @@ jobs:
           echo "$VITASDK/bin" >> "$GITHUB_PATH"
           echo "VITASDK=$VITASDK" >> "$GITHUB_ENV"
           export PATH="$VITASDK/bin:$PATH"
-          vdpm install bzip2 expat ffmpeg flac freetype fribidi harfbuzz lame libintl libjpeg-turbo libmikmod libogg libpng libvorbis libwebp mpg123 openssl-1.1.1 opus sdl2 sdl2_gfx sdl2_image sdl2_mixer sdl2_ttf zlib
+          vdpm install --noconfirm bzip2 expat ffmpeg flac freetype fribidi harfbuzz lame libintl libjpeg-turbo libmikmod libogg libpng libvorbis libwebp mpg123 openssl-1.1.1 opus sdl2 sdl2_gfx sdl2_image sdl2_mixer sdl2_ttf zlib
       - name: Run source regression suite and build VPK
         run: |
           set -euo pipefail
