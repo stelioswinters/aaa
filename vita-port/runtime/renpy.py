@@ -201,14 +201,14 @@ class _Sound(metaclass=_SoundMeta):
 pygame.mixer.Sound = _Sound
 
 # Desktop font discovery is unavailable on Vita. Use the regular font
-# unpacked into app0:/fonts rather than trying to read from a ZIP path.
+# unpacked into the Vita app folder rather than trying to read from a ZIP path.
 if hasattr(pygame.font, "get_default_font"):
     pygame.font.get_default_font = lambda: os.path.join(APP_HOME, "fonts", "DejaVuSans.ttf")
 _NativeFont = pygame.font.Font
 
 def _sys_font(name, size, bold=False, italic=False):
     font_name = str(name or "").lower()
-    bundled_mono = "app0:/fonts/DejaVuSansMono.ttf"
+    bundled_mono = os.path.join(APP_HOME, "fonts", "DejaVuSansMono.ttf")
     if "mono" in font_name or "courier" in font_name:
         try:
             font = _NativeFont(bundled_mono, int(size))
