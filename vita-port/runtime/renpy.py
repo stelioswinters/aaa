@@ -348,6 +348,44 @@ def _event_get(*args, **kwargs):
 pygame.event.get = _event_get
 pygame.key.get_pressed = lambda: _PressedKeys(_original_key_get_pressed())
 
+# SDL does not emit physical controller/joystick events until a device is
+# opened. ArcadeBlock uses keyboard/mouse input, so open the first Vita device
+# automatically after Pygame initializes.
+_vita_controller = None
+_vita_joystick = None
+_original_pygame_init = pygame.init
+
+def _open_vita_input_device():
+    global _vita_controller, _vita_joystick
+    if _vita_controller is not None or _vita_joystick is not None:
+        return
+    try:
+        controllers = getattr(pygame, "controller", None)
+        if controllers is not None and controllers.get_count() > 0:
+            for index in range(controllers.get_count()):
+                candidate = controllers.Controller(index)
+                if candidate.is_controller():
+                    candidate.init()
+                    _vita_controller = candidate
+                    return
+    except Exception:
+        pass
+    try:
+        joysticks = getattr(pygame, "joystick", None)
+        if joysticks is not None and joysticks.get_count() > 0:
+            candidate = joysticks.Joystick(0)
+            candidate.init()
+            _vita_joystick = candidate
+    except Exception:
+        pass
+
+def _vita_pygame_init(*args, **kwargs):
+    result = _original_pygame_init(*args, **kwargs)
+    _open_vita_input_device()
+    return result
+
+pygame.init = _vita_pygame_init
+
 # The native screen is fixed at 960x544. ArcadeBlock renders into virtual
 # 1280x720 surfaces and its existing viewport scaler presents them.
 _original_set_mode = pygame.display.set_mode
