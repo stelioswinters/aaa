@@ -61,7 +61,7 @@ for line in setup_lines:
         patched.append("#" + line)
     else:
         patched.append(line)
-setup.write_text("\\n".join(patched) + "\\n")
+setup.write_text("\n".join(patched) + "\n")
 PY
 bash build_vita.sh
 bash compile_modules_vita.sh
