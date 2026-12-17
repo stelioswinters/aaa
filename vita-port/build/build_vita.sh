@@ -103,7 +103,11 @@ MODULE_DIR="$(dirname "$MODULE_SOURCE")"
 echo "== Assemble ArcadeBlock application files =="
 APP="$RUNNER_TEMP/ArcadeBlock_Vita"
 rm -rf "$APP"
-cp -a "$DIST" "$APP"
+mkdir -p "$APP"
+# Retain every support file shipped by the upstream PVR runtime, then overlay
+# our cross-compiled CPython/Pygame EBOOT and library archive.
+cp -a "$PVR_DIR/." "$APP/"
+cp -a "$DIST/." "$APP/"
 mkdir -p "$APP/module" "$APP/sce_sys/livearea/contents" "$APP/licenses"
 mkdir -p "$APP/fonts"
 cp "$REN/pygame_sdl2/src/pygame_sdl2/DejaVuSans.ttf" "$APP/fonts/DejaVuSans.ttf"
