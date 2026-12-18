@@ -389,7 +389,7 @@ ds = ds.replace(destroy_anchor, destroy_replacement, 1)
 method_anchor = """    def get_surface(self):
         return self.surface
 """
-method_replacement = """    def present_surface(self, Surface source, dest=None, clear_color=(0, 0, 0)):
+method_replacement = '''    def present_surface(self, Surface source, dest=None, clear_color=(0, 0, 0)):
         """Present a Pygame surface through the native SDL renderer.
 
         On Vita this uses the GXM renderer created by SDL's accelerated
@@ -474,7 +474,7 @@ method_replacement = """    def present_surface(self, Surface source, dest=None,
 
     def get_surface(self):
         return self.surface
-"""
+'''
 if method_anchor not in ds:
     raise SystemExit("Could not locate pygame_sdl2 Window.get_surface")
 ds = ds.replace(method_anchor, method_replacement, 1)
