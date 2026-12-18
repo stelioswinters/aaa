@@ -129,37 +129,42 @@ if old not in source:
 core.write_text(source.replace(old, new, 1))
 
 # Backport SDL's July 2026 Vita GXM cache invalidation fix to SDL 2.32.8.
-# SDL2's renderer stores private data in renderer->driverdata and returns int,
-# where zero means success. SDL3's corresponding source uses renderer->internal
-# and bool, so keep this patch explicitly matched to the pinned SDL2 ABI.
+# SDL2 stores renderer-private data in renderer->driverdata and returns int,
+# where zero means success. Keep this patch matched to the pinned SDL2 ABI.
 import re
 renderer = root / "src/render/vitagxm/SDL_render_vita_gxm.c"
 rs = renderer.read_text()
 
 def patch_gxm_texture_function(source, name, return_type):
-    pattern = re.compile(
-        r"static " + return_type + r" " + name + r"\\([^;]*?\\)\\s*\\{",
-        re.S,
-    )
-    match = pattern.search(source)
-    if not match:
-        raise SystemExit("Could not locate SDL 2 GXM function: " + name)
-    body_start = match.end()
-    body_end = source.find("\\n}", body_start)
+    token = "static " + return_type + " " + name + "("
+    search_from = 0
+    while True:
+        function_start = source.find(token, search_from)
+        if function_start < 0:
+            raise SystemExit("Could not locate SDL 2 GXM function: " + name)
+        opening_brace = source.find("{", function_start)
+        semicolon = source.find(";", function_start)
+        if semicolon >= 0 and semicolon < opening_brace:
+            search_from = semicolon + 1
+            continue
+        break
+
+    body_start = opening_brace + 1
+    body_end = source.find("\n}", body_start)
     if body_end < 0:
         raise SystemExit("Could not find end of SDL 2 GXM function: " + name)
     body = source[body_start:body_end]
-    declaration = "    VITA_GXM_RenderData *data = (VITA_GXM_RenderData *)renderer->driverdata;\\n"
+    declaration = "    VITA_GXM_RenderData *data = (VITA_GXM_RenderData *)renderer->driverdata;\n"
     if "VITA_GXM_RenderData *data" not in body:
-        body = "\\n" + declaration + body
+        body = "\n" + declaration + body
     if "data->drawstate.texture = NULL;" not in body:
         if return_type == "int":
             position = body.rfind("    return 0;")
             if position < 0:
                 raise SystemExit("Could not find SDL2 success return in " + name)
-            body = body[:position] + "    data->drawstate.texture = NULL;\\n" + body[position:]
+            body = body[:position] + "    data->drawstate.texture = NULL;\n" + body[position:]
         else:
-            body += "\\n    data->drawstate.texture = NULL;\\n"
+            body += "\n    data->drawstate.texture = NULL;\n"
     return source[:body_start] + body + source[body_end:]
 
 for function_name in (
@@ -189,8 +194,7 @@ if destroy_anchor in rs:
     rs = rs.replace(destroy_anchor, destroy_replacement, 1)
 elif "if (data->drawstate.texture == texture)" not in rs:
     raise SystemExit("Could not locate SDL2 GXM texture-destroy invalidation point")
-renderer.write_text(rs)
-PY
+renderer.write_text(rs)PY
 
 SDL_BUILD="$SDL_SRC/build"
 cmake -S "$SDL_SRC" -B "$SDL_BUILD" \
