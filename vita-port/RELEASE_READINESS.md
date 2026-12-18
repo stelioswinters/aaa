@@ -80,7 +80,7 @@ The next performance candidate adds three rotating GXM streaming textures and pe
 
 The presenter keeps the DMA upload and CPU fallback. Static menu pages keep the last submitted framebuffer displayed and skip all rendering while idle, with an unconditional first draw. Vita icon and LiveArea assets share one uniform 4x4 colored block mark, and the in-game wordmark uses the taller condensed font.
 
-Build #112 is the current automated native build attempt. Do not mark the candidate hardware-validated until installation, repeated redraw, and active gameplay are measured on the Vita. The 0-1 FPS report remains unresolved until real device timing confirms the result.
+Build #115 is the current automated native build attempt. Do not mark the candidate hardware-validated until installation, repeated redraw, and active gameplay are measured on the Vita. The 0-1 FPS report remains unresolved until real device timing confirms the result.
 
 
 ## Final cleanup candidate: Build #112
@@ -89,3 +89,10 @@ Build #112 is the current automated native build attempt. Do not mark the candid
 - Source QA and deterministic collection stress checks passed in Build #109 before its embedded build-script quoting failure. The quote fix and parser guard are included in Build #112.
 - The native VPK must pass Cython compilation, cross-linking, packaging, archive integrity, and checksum generation before it is considered a build candidate.
 - Physical PS Vita testing is still required. The Build #91 log reported 0.9 to 1.1 FPS, with approximately 889 to 970 ms in title draw/present. No claim of normal FPS is made until the new package is measured on the device.
+
+
+## Build #115: final status-timer correction
+
+A final source correction tracks uncapped real elapsed time separately from the capped animation delta. Status messages now expire in real time, preventing an audio warning from keeping the menu in its expensive redraw path for an extended period when frame times are already slow. The rendering regression test checks that distinction.
+
+Build #115 includes this correction together with the DMA presenter, triple GXM texture rotation, static-menu zero-render path, and updated LiveArea/logo assets. Automated native build and package verification are still pending. Physical Vita testing remains necessary to confirm normal gameplay FPS.
