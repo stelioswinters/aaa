@@ -27,9 +27,9 @@ def assert_embedded_build_patch_parses(build: str) -> None:
     # before Cython starts, even though the presenter source checks pass.
     marker = "# Apply small VitaSDK API compatibility fixes to the Ren'Py Vita movie helper."
     marker_at = build.index(marker)
-    heredoc_marker = "python3 - <<'PY'\\n"
+    heredoc_marker = "python3 - <<'PY'\n"
     start_at = build.index(heredoc_marker, marker_at) + len(heredoc_marker)
-    end_at = build.index("\\nPY\\n", start_at)
+    end_at = build.index("\nPY\n", start_at)
     embedded = build[start_at:end_at]
     compile(embedded, str(BUILD_SCRIPT) + ":embedded-patch", "exec")
 
