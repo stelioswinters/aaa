@@ -187,8 +187,7 @@ lock_anchor = """    VITA_GXM_RenderData *data = (VITA_GXM_RenderData *)renderer
 lock_replacement = """    VITA_GXM_RenderData *data = (VITA_GXM_RenderData *)renderer->driverdata;
     VITA_GXM_TextureData *vita_texture = (VITA_GXM_TextureData *)texture->driverdata;
 
-    if (vita_texture->tex->gxm_rendertarget ||
-            texture->access == SDL_TEXTUREACCESS_STREAMING) {
+    if (vita_texture->tex->gxm_rendertarget) {
         sceGxmFinish(data->gxm_context);
     }
 

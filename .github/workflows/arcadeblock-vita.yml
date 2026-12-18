@@ -60,7 +60,7 @@ jobs:
           source = Path("vita-port/source/ArcadeBlock_1.9.15.py").read_text()
           required_build_markers = (
               'renderer.write_text(rs)\nPY\n\nSDL_BUILD=',
-              'texture->access == SDL_TEXTUREACCESS_STREAMING',
+              'if (vita_texture->tex->gxm_rendertarget) {',
               'sceGxmFinish(data->gxm_context)',
               'upload_size >= 65536',
               'scePowerSetBusClockFrequency(222)',
@@ -74,6 +74,13 @@ jobs:
               raise SystemExit("Vita build optimizations missing: " + repr(missing))
           if build.count('clock_replacement = """') != 1:
               raise SystemExit("Vita clock profile must have exactly one active replacement")
+          lock_patch_start = build.index('lock_replacement = """')
+          lock_patch_end = build.index('"""', lock_patch_start + len('lock_replacement = """'))
+          lock_patch = build[lock_patch_start:lock_patch_end]
+          if "texture->access == SDL_TEXTUREACCESS_STREAMING" in lock_patch:
+              raise SystemExit("Streaming texture upload must not force a full GXM finish")
+          if "if (vita_texture->tex->gxm_rendertarget) {" not in lock_patch:
+              raise SystemExit("Render-target synchronization safety check is missing")
           if "scePowerSetBusClockFrequency(166)" in build:
               raise SystemExit("Obsolete fixed BUS clock override detected")
           accelerated = source.index('accelerated_present = getattr(pg.display, "present_surface", None)')

@@ -45,5 +45,10 @@ The original ArcadeBlock game code and assets have no project-wide license file 
 
 - The Vita window uses the native SDL GXM renderer and a reusable streaming texture presenter.
 - Large, tightly packed uploads use cache writeback and Vita DMA at a threshold of 65,536 bytes; unsupported layouts and DMA failures fall back to SDL_UpdateTexture.
-- The streaming texture is synchronized before its memory is reused. This is a correctness safeguard and may wait for GPU completion; do not claim a measured speedup without Vita timing data.
+- The GXM lock path waits for GPU completion only when the texture is a render target, matching SDL's upstream Vita behavior. Normal streaming frame uploads do not force a whole-context GPU wait. DMA is used only for aligned, contiguous frames at least 65,536 bytes; other layouts fall back to SDL_UpdateTexture.
 - Clock settings are minimum floors, not forced caps: CPU 444 MHz, GPU 222 MHz, BUS 222 MHz, and GPU XBAR 166 MHz. Higher values already selected by the user are preserved.
+
+
+## Streaming upload stall correction
+
+The previous VPK included a local GXM change that waited for the whole GPU context before every streaming texture upload. The build source now keeps that wait only for render-target textures, matching upstream SDL 2.32.8. The next build must pass the new regression guard before its VPK can replace the prior package. Physical FPS measurement remains open.

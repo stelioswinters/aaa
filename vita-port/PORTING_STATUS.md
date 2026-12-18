@@ -116,3 +116,10 @@ The DMA motivation is supported by independent Vita GXM work: Turbo GreenVita re
 ### Embedded game render sizes
 
 The embedded source bundle was inspected from the last successful VPK. Several games request a 1920x1080 software surface (including FluxABlock, MatchABlock, MirrorBlock, PopABlock, RiskyBlock, SlideABlock and StackABlock); others use 1280x720 or 1066x600. Those sizes are preserved in the DMA build so each game's original coordinate and save-state geometry remains intact. The direct presenter scales on the GXM GPU and the upload now uses DMA where the layout allows it.
+
+
+## December 18, 2026: Remove per-frame GXM streaming upload stall
+
+The first DMA presenter revision added `sceGxmFinish(data->gxm_context)` for every streaming texture lock. That is a full-context GPU completion wait on every presented game frame. Upstream SDL's Vita renderer only waits in this lock path for render-target textures; its streaming lock returns the texture backing memory directly, and its unlock path specifically avoids extra upload work. The custom streaming presenter now follows that behavior: it retains the render-target safety wait but does not force the entire GPU queue to finish before each ordinary streaming upload. This removes an unnecessary CPU/GPU serialization point while preserving the original SDL fallback behavior. CI now inspects the exact lock replacement and fails if a streaming-texture finish is reintroduced.
+
+This is a code-level performance correction, not a measured on-device FPS claim. The VPK built before this correction still contains the extra wait. A new native build is required, followed by physical Vita timing validation.
