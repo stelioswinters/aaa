@@ -1413,6 +1413,13 @@ def play_embedded_game(slug: str, app=None, force_new_game: bool = False) -> int
     original_sndarray_samples = getattr(pg_sndarray, "samples", None)
     audio.sound_factory = original_sound_factory
     game_timers = {}
+    game_perf = {
+        "start": time.perf_counter(),
+        "last": time.perf_counter(),
+        "frames": 0,
+        "frame_ms": 0.0,
+        "present_ms": 0.0,
+    }
     namespace = {}
 
     def game_set_timer(event, millis, *args, **kwargs):
@@ -1461,8 +1468,36 @@ def play_embedded_game(slug: str, app=None, force_new_game: bool = False) -> int
 
     def game_flip():
         surface = game_surface["surface"]
-        if surface is not None:
-            app._present_game_frame(surface)
+        if surface is None:
+            return
+
+        frame_started = time.perf_counter()
+        frame_ms = (frame_started - game_perf["last"]) * 1000.0
+        present_started = frame_started
+        app._present_game_frame(surface)
+        finished = time.perf_counter()
+
+        if sys.platform == "vita":
+            game_perf["frames"] += 1
+            game_perf["frame_ms"] += frame_ms
+            game_perf["present_ms"] += (finished - present_started) * 1000.0
+            elapsed = finished - game_perf["start"]
+            if elapsed >= 5.0:
+                frames = max(1, game_perf["frames"])
+                print(
+                    "[VITA PERF GAME] fps={:.1f} frame_ms={:.1f} present_ms={:.1f} size={}x{}".format(
+                        game_perf["frames"] / max(0.001, elapsed),
+                        game_perf["frame_ms"] / frames,
+                        game_perf["present_ms"] / frames,
+                        surface.get_width(),
+                        surface.get_height(),
+                    )
+                )
+                game_perf["start"] = finished
+                game_perf["frames"] = 0
+                game_perf["frame_ms"] = 0.0
+                game_perf["present_ms"] = 0.0
+        game_perf["last"] = finished
 
     def game_update(*args, **kwargs):
         game_flip()
