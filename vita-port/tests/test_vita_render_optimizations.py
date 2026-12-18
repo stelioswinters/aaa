@@ -16,6 +16,7 @@ def test_launcher_avoids_idle_menu_redraws() -> None:
         "tick_rate = 30 if is_static_page else FPS",
         "and not events and self.status_timer <= 0",
         "do not repaint and DMA-upload",
+        "cached_present = getattr(self.pg.display, \"present_cached\", None)",
     )
     missing = [marker for marker in required if marker not in source]
     assert not missing, f"Vita static-menu optimization missing: {missing}"
