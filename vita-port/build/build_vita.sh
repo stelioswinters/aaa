@@ -458,10 +458,12 @@ display_pxd.write_text(ds.replace(window_anchor, window_replacement, 1))
 display = Path("pygame_sdl2/src/pygame_sdl2/display.pyx")
 ds = display.read_text()
 imports_anchor = """from libc.stdlib cimport calloc, free
-from libc.stdint cimport uintptr_t
 from pygame_sdl2.locals import SRCALPHA, GL_SWAP_CONTROL
 """
-imports_replacement = imports_anchor + """
+imports_replacement = """from libc.stdlib cimport calloc, free
+from libc.stdint cimport uintptr_t
+from pygame_sdl2.locals import SRCALPHA, GL_SWAP_CONTROL
+""" + """
 cdef extern from "psp2/kernel/dmac.h":
     int sceDmacMemcpy(void *dst, const void *src, unsigned int size)
 
