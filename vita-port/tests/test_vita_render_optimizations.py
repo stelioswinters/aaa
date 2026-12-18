@@ -19,6 +19,10 @@ def test_launcher_avoids_idle_menu_redraws() -> None:
         "has_presented = False",
         "has_presented = True",
         "avoid all render,",
+        "real_dt = max(0.0, self.clock.tick(tick_rate) / 1000.0)",
+        "dt = min(0.05, real_dt)",
+        "self.real_frame_dt = real_dt",
+        'timer_dt = max(0.0, float(getattr(self, "real_frame_dt", dt)))',
     )
     missing = [marker for marker in required if marker not in source]
     assert not missing, f"Vita static-menu optimization missing: {missing}"
