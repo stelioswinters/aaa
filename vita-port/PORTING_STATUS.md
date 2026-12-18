@@ -111,3 +111,8 @@ The GXM presenter now uses Vita DMA for large contiguous Pygame surfaces. Before
 The native launcher now requests CPU 444 MHz and GPU 222 MHz (the existing Ren'Py Vita performance profile), plus BUS 166 MHz and GPU crossbar 166 MHz. Actual values are placed in the environment and written to `ux0:data/ArcadeBlock/boot.log`. These are public Vita user-mode clock controls. No kernel overclock or custom power plugin is required.
 
 The DMA motivation is supported by independent Vita GXM work: Turbo GreenVita reports its old CPU copy from uncached CDRAM taking about 20.5 ms for a 720p NV12 frame, reduced to about 1.06 ms using DMA. Those measurements belong to that project and are not an ArcadeBlock benchmark. ArcadeBlock still requires on-device measurement. Its per-game log reports frame and presentation time; compare those with the logged clock rates. A future optimisation candidate is triple streaming textures with per-texture GXM scene tracking, but it is intentionally deferred until actual ArcadeBlock timings show texture-reuse stalls.
+
+
+### Embedded game render sizes
+
+The embedded source bundle was inspected from the last successful VPK. Several games request a 1920x1080 software surface (including FluxABlock, MatchABlock, MirrorBlock, PopABlock, RiskyBlock, SlideABlock and StackABlock); others use 1280x720 or 1066x600. Those sizes are preserved in the DMA build so each game's original coordinate and save-state geometry remains intact. The direct presenter scales on the GXM GPU and the upload now uses DMA where the layout allows it.
