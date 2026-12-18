@@ -106,3 +106,18 @@ Build #118 is the current automated package attempt. It contains the complete re
 
 
 Build #117 was superseded to remove one stale assertion in the status-banner regression test. The timer and renderer implementation did not change. Build #118 is the current CI candidate.
+
+
+## Build #118 successful native package
+
+- Workflow run: `50263390491`, conclusion: success.
+- Build commit: `85f61f10baf251a92e2e47399169f4249c48c80b`.
+- Artifact ID: `17212569313`.
+- VPK SHA-256: `4c976a205536df935e32353851846abd8a7d06d86a21c5c5f64c215fbb3414b4`.
+- VPK archive integrity: passed.
+- Embedded 14-game archive integrity: passed.
+- Checksum sidecar: matches independent SHA-256 calculation.
+- Native executable and package upload: successful.
+- Regression suite: passed, including presenter lock balance, GXM triple-buffer scene tracking, idle-menu/status timer, branding assets, storage/runtime, all 14 cartridge source checks, and deterministic stress suite.
+
+The current candidate is Build #118. CI success verifies compilation and package integrity, not the physical device's achieved FPS. Install and measure title idle behavior plus active-game FPS on the Vita before claiming the 0-1 FPS issue is conclusively solved.
