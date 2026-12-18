@@ -2150,8 +2150,8 @@ class ArcadeBlockApp:
 
     def _draw_logo(self, y=105, compact=False):
         font = self.fonts["logo_compact" if compact else "logo_full"]
-        left = self._cached_text("ARCADE", font, PALETTE["white"])
-        right = self._cached_text("BLOCK", font, PALETTE["yellow"])
+        left = self._cached_text("ARCADE", font, PALETTE["cyan"])
+        right = self._cached_text("BLOCK", font, PALETTE["white"])
         total = left.get_width() + right.get_width() + 10
         x = (WIDTH - total) // 2
         self.screen.blit(left, (x, y))
@@ -2171,10 +2171,11 @@ class ArcadeBlockApp:
         total_width = left.get_width() + right.get_width() + gap
         x = (WIDTH - total_width) // 2
         y = 138
+        right_x = x + left.get_width() + gap
         self.screen.blit(left, (x + 2, y + 4))
-        self.screen.blit(right, (x + 2, y + 4))
+        self.screen.blit(right, (right_x + 2, y + 4))
         self.screen.blit(left, (x, y))
-        self.screen.blit(right, (x + left.get_width() + gap, y))
+        self.screen.blit(right, (right_x, y))
         underline_y = y + max(left.get_height(), right.get_height()) + 8
         self.pg.draw.rect(self.screen, PALETTE["cyan"],
                           (x, underline_y, max(120, total_width // 3), 5))
