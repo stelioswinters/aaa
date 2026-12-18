@@ -20,9 +20,23 @@ def generated_presenter() -> tuple[str, str]:
     return method[:cached_start], method[cached_start:cached_end]
 
 
+
+def assert_embedded_build_patch_parses(build: str) -> None:
+    # The build script executes this embedded Python program to patch Cython
+    # and Ren'Py sources. A quote typo here can make the shell-fed Python fail
+    # before Cython starts, even though the presenter source checks pass.
+    marker = "# Apply small VitaSDK API compatibility fixes to the Ren'Py Vita movie helper."
+    marker_at = build.index(marker)
+    heredoc_marker = "python3 - <<'PY'\\n"
+    start_at = build.index(heredoc_marker, marker_at) + len(heredoc_marker)
+    end_at = build.index("\\nPY\\n", start_at)
+    embedded = build[start_at:end_at]
+    compile(embedded, str(BUILD_SCRIPT) + ":embedded-patch", "exec")
+
 def main() -> None:
     build = BUILD_SCRIPT.read_text(encoding="utf-8")
     live, cached = generated_presenter()
+    assert_embedded_build_patch_parses(build)
 
     # Each frame gets a separate texture slot. The GXM context that sampled a
     # slot is captured at EndScene and waited only before that slot is reused.
