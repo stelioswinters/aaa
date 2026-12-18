@@ -9,8 +9,8 @@ The Vita port is a hardware-validation candidate, not yet a publicly certified r
 - Vita title ID: `ABLK00001`.
 - Native resolution: 960x544.
 - Included games: all fourteen cartridges.
-- Build #86 passed CI and package-integrity checks but crashed on the physical Vita because its generated GXM presenter locked the persistent source surface twice and unlocked it once. Do not use Build #86.
-- The source fix now balances both the source-surface and streaming-texture locks, uses `try/finally` for both, and adds a dedicated CI regression check. The replacement VPK must pass Build #87 and repeated-frame hardware launch checks before becoming the new candidate.
+- Build #86 is invalid and must not be used. It crashed on the physical Vita because its generated GXM presenter locked the persistent source surface twice and unlocked it once.
+- Build #91 completed successfully in GitHub Actions run `50251249437`. The source fix balances source-surface and streaming-texture locks, uses `try/finally` for both, and the dedicated presenter regression test passed as part of the successful build workflow. The new VPK passes package integrity and checksum verification. It is the current install candidate, pending physical Vita acceptance.
 
 ## Release gates
 
@@ -18,7 +18,7 @@ The Vita port is a hardware-validation candidate, not yet a publicly certified r
 
 CI covers Python compilation, Ruff undefined-name checks, NumPy compatibility, Vita runtime adapter behavior, storage initialization, presenter surface/texture lock-balance regression, launcher QA for all fourteen cartridges, deterministic stress checks, native VitaSDK compilation, and VPK integrity.
 
-Build #82 completed 193,570 deterministic stress checks, compiled all fourteen cartridge sources, passed the launcher and adapter checks, built the native SELF executable, and passed the VPK archive and checksum checks.
+Build #91 completed successfully, compiled all fourteen cartridge sources, passed the integrated launcher QA and deterministic collection stress suite, built the native SELF executable, and passed VPK archive and checksum verification. The dedicated GXM presenter lock-balance regression test also passed.
 
 ### Physical Vita acceptance
 
@@ -55,3 +55,13 @@ The original ArcadeBlock game code and assets have no project-wide license file 
 ## Streaming upload stall correction
 
 The previous VPK included a local GXM change that waited for the whole GPU context before every streaming texture upload. The build source now keeps that wait only for render-target textures, matching upstream SDL 2.32.8. The next build must pass the new regression guard before its VPK can replace the prior package. Physical FPS measurement remains open.
+
+
+## Build #91 candidate
+
+- GitHub Actions run: `50251249437` (successful).
+- Code commit: `aa0e4c3acc2b2f7080b8ca9d64b19bac75c8806a`.
+- Artifact ID: `17205419702`.
+- VPK SHA-256: `f183e503c62ff7b68092407436018a6d62a01ffe39133e59d3f6efb8a3a7622b`.
+- The archived VPK passes ZIP integrity checks and its embedded checksum matches an independent calculation.
+- Build #91 replaces Build #86 as the current install candidate. Physical-device launch, repeat-frame redraw, gameplay, performance, and long-session validation are still required. CI success is not a hardware test.
