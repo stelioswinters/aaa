@@ -539,7 +539,7 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
                         if cache_result == 0:
                             dma_result = sceDmacMemcpy(
                                 upload_pixels, source.surface.pixels, upload_size)
-                            uploaded = (dma_result == 0)
+                            uploaded = (dma_result >= 0)
                     SDL_UnlockTexture(self.present_texture)
 
             if not uploaded:
