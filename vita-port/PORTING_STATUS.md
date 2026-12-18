@@ -141,3 +141,14 @@ GitHub Actions run #91 (run ID `50251249437`) completed successfully from code c
 The generated package is `ArcadeBlock_Vita.vpk`, artifact ID `17205419702`. Its SHA-256 is `f183e503c62ff7b68092407436018a6d62a01ffe39133e59d3f6efb8a3a7622b`. The downloaded artifact archive and the VPK itself both pass ZIP integrity checks, and the embedded build checksum matches an independent calculation.
 
 Build #91 replaces Build #86 as the current install candidate. Build #86 remains invalid and must not be used. Build #91 has not yet been confirmed on physical Vita hardware. In particular, repeat-frame redraw, title/selector navigation, cartridge launch and return, FPS, long-session stability, and device-specific behavior remain open until tested on the console.
+
+
+## December 18, 2026: Vita idle-render and branding pass
+
+A device report after Build #91 still showed 0-1 FPS with one CPU core near full utilization and the remaining cores mostly idle. This indicates a serial bottleneck, but the CPU counters alone do not identify whether the time is spent in Python drawing, texture upload, cache maintenance, DMA, or GXM presentation. The presenter already emits per-stage timing for those operations, and game presentation timing is written separately.
+
+The Vita launcher now keeps static title, selector, settings, and help pages responsive at 30 Hz without rebuilding the software framebuffer on idle ticks. It re-presents the existing GXM texture directly, avoiding a repeated full-size CPU redraw, source-surface lock, cache flush, and DMA upload when the picture has not changed. Any input event or active status message triggers a normal redraw and texture upload. Embedded game rendering remains unchanged in this pass.
+
+The title wordmark uses a taller DejaVu Sans bold face with a consistent cyan/white treatment. The home-screen bubble icon and LiveArea images now share one uniform 4x4 arrangement of same-sized colored blocks. The build regression test generates and checks all four image assets and validates the idle-render behavior.
+
+This is a menu-side rendering optimization and brand consistency pass. It is not a claim that the 0-1 FPS issue is fixed inside active cartridges. Build #99 must pass CI and physical device testing is still required.
