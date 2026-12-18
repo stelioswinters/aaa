@@ -2,20 +2,21 @@
 
 ## Current state
 
-The Vita port is a release candidate, not yet a publicly certified release.
+The Vita port is a hardware-validation candidate, not yet a publicly certified release.
 
 - Product baseline: ArcadeBlock 1.9.15.
 - Active branch: `arcadeblock-vita-port`.
 - Vita title ID: `ABLK00001`.
 - Native resolution: 960x544.
 - Included games: all fourteen cartridges.
-- The latest completed package before the clock-profile cleanup was GitHub Actions build #82. Its host tests and native build passed, but a source review found that a second clock-profile assignment overrode the intended clock floors. That correction is being rebuilt and must pass CI before its VPK supersedes build #82.
+- Build #86 passed CI and package-integrity checks but crashed on the physical Vita because its generated GXM presenter locked the persistent source surface twice and unlocked it once. Do not use Build #86.
+- The source fix now balances both the source-surface and streaming-texture locks, uses `try/finally` for both, and adds a dedicated CI regression check. The replacement VPK must pass Build #87 and repeated-frame hardware launch checks before becoming the new candidate.
 
 ## Release gates
 
 ### Automated build and source checks
 
-CI covers Python compilation, Ruff undefined-name checks, NumPy compatibility, Vita runtime adapter behavior, storage initialization, launcher QA for all fourteen cartridges, deterministic stress checks, native VitaSDK compilation, and VPK integrity.
+CI covers Python compilation, Ruff undefined-name checks, NumPy compatibility, Vita runtime adapter behavior, storage initialization, presenter surface/texture lock-balance regression, launcher QA for all fourteen cartridges, deterministic stress checks, native VitaSDK compilation, and VPK integrity.
 
 Build #82 completed 193,570 deterministic stress checks, compiled all fourteen cartridge sources, passed the launcher and adapter checks, built the native SELF executable, and passed the VPK archive and checksum checks.
 
@@ -24,6 +25,8 @@ Build #82 completed 193,570 deterministic stress checks, compiled all fourteen c
 Still required. On a real console, verify:
 
 - VitaShell installation and LiveArea launch.
+- At least 100 consecutive title-screen frames with no locked-surface errors.
+- Title to selector, selector navigation, launch a cartridge, return to title, and reopen the app.
 - Display, icon, background, and startup screen.
 - Cross, Circle, Square, Triangle, D-pad, analog stick, L/R, Start, Select, and touchscreen.
 - Launch, play, pause, back, restart, and game-over flows in all fourteen games.
