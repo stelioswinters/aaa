@@ -80,4 +80,4 @@ The next performance candidate adds three rotating GXM streaming textures and pe
 
 The presenter keeps the DMA upload and CPU fallback. Static menu pages keep the last submitted framebuffer displayed and skip all rendering while idle, with an unconditional first draw. Vita icon and LiveArea assets share one uniform 4x4 colored block mark, and the in-game wordmark uses the taller condensed font.
 
-Build #108 is the current automated native build attempt. Do not mark the candidate hardware-validated until installation, repeated redraw, and active gameplay are measured on the Vita. The 0-1 FPS report remains unresolved until real device timing confirms the result.
+Build #109 is the current automated native build attempt. Do not mark the candidate hardware-validated until installation, repeated redraw, and active gameplay are measured on the Vita. The 0-1 FPS report remains unresolved until real device timing confirms the result.
