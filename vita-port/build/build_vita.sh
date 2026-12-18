@@ -127,6 +127,67 @@ new = """            if (SDL_CreateWindowTexture(_this, window, &format, &pixels
 if old not in source:
     raise SystemExit("Pinned SDL window-texture failure block changed")
 core.write_text(source.replace(old, new, 1))
+
+# Backport SDL's July 2026 Vita GXM cache invalidation fix. Streaming texture
+# memory is rewritten every frame, so invalidate the cached GXM binding.
+import re
+renderer = root / "src/render/vitagxm/SDL_render_vita_gxm.c"
+rs = renderer.read_text()
+
+def patch_gxm_texture_function(source, name, return_type):
+    pattern = re.compile(
+        r"static " + return_type + r" " + name + r"\([^;]*?\)\s*\{",
+        re.S,
+    )
+    match = pattern.search(source)
+    if not match:
+        raise SystemExit("Could not locate SDL GXM function: " + name)
+    body_start = match.end()
+    body_end = source.find("\n}", body_start)
+    if body_end < 0:
+        raise SystemExit("Could not find end of SDL GXM function: " + name)
+    body = source[body_start:body_end]
+    declaration = "    VITA_GXM_RenderData *data = (VITA_GXM_RenderData *)renderer->internal;\n"
+    if "VITA_GXM_RenderData *data" not in body:
+        body = "\n" + declaration + body
+    if "data->drawstate.texture = NULL;" not in body:
+        if return_type == "bool":
+            position = body.rfind("    return true;")
+            if position < 0:
+                raise SystemExit("Could not find successful return in " + name)
+            body = body[:position] + "    data->drawstate.texture = NULL;\n" + body[position:]
+        else:
+            body += "\n    data->drawstate.texture = NULL;\n"
+    return source[:body_start] + body + source[body_end:]
+
+for function_name in (
+    "VITA_GXM_UpdateTexture",
+    "VITA_GXM_UpdateTextureYUV",
+    "VITA_GXM_UpdateTextureNV",
+    "VITA_GXM_UnlockTexture",
+):
+    return_type = "void" if function_name == "VITA_GXM_UnlockTexture" else "bool"
+    rs = patch_gxm_texture_function(rs, function_name, return_type)
+
+destroy_anchor = """    texture->internal = NULL;
+}
+
+static void VITA_GXM_DestroyRenderer"""
+destroy_replacement = """    texture->internal = NULL;
+    if (data->drawstate.texture == texture) {
+        data->drawstate.texture = NULL;
+    }
+    if (data->drawstate.target == texture) {
+        data->drawstate.target = NULL;
+    }
+}
+
+static void VITA_GXM_DestroyRenderer"""
+if destroy_anchor in rs:
+    rs = rs.replace(destroy_anchor, destroy_replacement, 1)
+elif "if (data->drawstate.texture == texture)" not in rs:
+    raise SystemExit("Could not locate SDL GXM texture-destroy invalidation point")
+renderer.write_text(rs)
 PY
 
 SDL_BUILD="$SDL_SRC/build"
@@ -368,6 +429,7 @@ display_pxd.write_text(ds.replace(window_anchor, window_replacement, 1))
 display = Path("pygame_sdl2/src/pygame_sdl2/display.pyx")
 ds = display.read_text()
 imports_anchor = """from libc.stdlib cimport calloc, free
+from libc.stdint cimport uintptr_t
 from pygame_sdl2.locals import SRCALPHA, GL_SWAP_CONTROL
 """
 imports_replacement = imports_anchor + """
@@ -529,11 +591,15 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
             # Vita CDRAM is uncached. Flush the cached Pygame source surface,
             # then let the DMA engine transfer it into the GXM streaming
             # texture. Keep SDL's CPU uploader as a safe fallback.
-            if (upload_size >= 16384 and
-                    source.surface.pitch == width * source.surface.format.BytesPerPixel):
+            if (upload_size >= 65536 and
+                    source.surface.pitch == width * source.surface.format.BytesPerPixel and
+                    (source.surface.pitch & 15) == 0 and
+                    (upload_size & 15) == 0 and
+                    (<uintptr_t>source.surface.pixels & 15) == 0):
                 if SDL_LockTexture(
                         self.present_texture, NULL, &upload_pixels, &texture_pitch) == 0:
-                    if texture_pitch == source.surface.pitch:
+                    if (texture_pitch == source.surface.pitch and
+                            (<uintptr_t>upload_pixels & 15) == 0):
                         cache_result = sceCompatCache(
                             2, source.surface.pixels, upload_size)
                         if cache_result == 0:
@@ -654,10 +720,35 @@ if '"pygame_sdl2.mixer_music"' not in s:
     if ea not in s: raise SystemExit("Pygame module table not found")
     s = s.replace(ea, ea + ed, 1)
 
-# Raise the memory bus with the existing high-performance CPU/GPU clocks so
-# large DMA texture uploads do not run against a reduced bus configuration.
+# Only raise performance clocks when below the required floor. The setters
+# are absolute, so preserve higher frequencies selected through PSVshell.
 clock_anchor = """    /* Ren'Py is a bit CPU heavy. Increase CPU clocks */
     scePowerSetArmClockFrequency(444);
+"""
+clock_replacement = """    /* ArcadeBlock performance floors. Preserve higher user overclocks. */
+    if (scePowerGetArmClockFrequency() < 444) {
+        scePowerSetArmClockFrequency(444);
+    }
+    if (scePowerGetGpuClockFrequency() < 222) {
+        scePowerSetGpuClockFrequency(222);
+    }
+    if (scePowerGetBusClockFrequency() < 166) {
+        scePowerSetBusClockFrequency(166);
+    }
+    if (scePowerGetGpuXbarClockFrequency() < 166) {
+        scePowerSetGpuXbarClockFrequency(166);
+    }
+    {
+        char value[16];
+        snprintf(value, sizeof(value), "%d", scePowerGetArmClockFrequency());
+        SDL_setenv("ARCADEBLOCK_VITA_CPU_MHZ", value, 1);
+        snprintf(value, sizeof(value), "%d", scePowerGetGpuClockFrequency());
+        SDL_setenv("ARCADEBLOCK_VITA_GPU_MHZ", value, 1);
+        snprintf(value, sizeof(value), "%d", scePowerGetBusClockFrequency());
+        SDL_setenv("ARCADEBLOCK_VITA_BUS_MHZ", value, 1);
+        snprintf(value, sizeof(value), "%d", scePowerGetGpuXbarClockFrequency());
+        SDL_setenv("ARCADEBLOCK_VITA_XBAR_MHZ", value, 1);
+    }
 """
 clock_replacement = """    /* ArcadeBlock performance profile: keep the upstream 444/222 CPU/GPU
        clocks and raise BUS/XBAR for large streaming texture uploads. */
