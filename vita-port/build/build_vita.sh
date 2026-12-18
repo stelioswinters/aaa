@@ -656,15 +656,13 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
             raise error()
         t_clear = time.perf_counter()
 
-        if SDL_LockSurface(source.surface):
-            raise error()
         cache_ms = 0.0
         dma_ms = 0.0
         cpu_upload_ms = 0.0
         if SDL_LockSurface(source.surface):
             raise error()
-        t_surface_locked = time.perf_counter()
         try:
+            t_surface_locked = time.perf_counter()
             uploaded = False
             upload_size = <unsigned int>(source.surface.pitch * height)
             _vita_present_stats_last_bytes = <int>upload_size
@@ -781,6 +779,20 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
 if method_anchor not in ds:
     raise SystemExit("Could not locate pygame_sdl2 Window.get_surface")
 ds = ds.replace(method_anchor, method_replacement, 1)
+
+# A single SDL surface lock must always have exactly one matching unlock.
+# A duplicate lock leaves the persistent Pygame framebuffer locked after
+# presentation and crashes on the next frame's first blit.
+if method_replacement.count("SDL_LockSurface(source.surface)") != 1:
+    raise SystemExit("Vita presenter must lock its source surface exactly once")
+if method_replacement.count("SDL_UnlockSurface(source.surface)") != 1:
+    raise SystemExit("Vita presenter must unlock its source surface exactly once")
+lock_at = method_replacement.index("SDL_LockSurface(source.surface)")
+try_at = method_replacement.index("        try:", lock_at)
+unlock_at = method_replacement.index("SDL_UnlockSurface(source.surface)")
+finally_at = method_replacement.rfind("        finally:", try_at, unlock_at)
+if not (lock_at < try_at < finally_at < unlock_at):
+    raise SystemExit("Vita source-surface unlock is not protected by the matching finally")
 
 module_anchor = """def get_surface():
     if main_window is None:
