@@ -194,7 +194,8 @@ if destroy_anchor in rs:
     rs = rs.replace(destroy_anchor, destroy_replacement, 1)
 elif "if (data->drawstate.texture == texture)" not in rs:
     raise SystemExit("Could not locate SDL2 GXM texture-destroy invalidation point")
-renderer.write_text(rs)PY
+renderer.write_text(rs)
+PY
 
 SDL_BUILD="$SDL_SRC/build"
 cmake -S "$SDL_SRC" -B "$SDL_BUILD" \
