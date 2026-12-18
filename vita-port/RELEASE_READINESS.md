@@ -80,7 +80,7 @@ The next performance candidate adds three rotating GXM streaming textures and pe
 
 The presenter keeps the DMA upload and CPU fallback. Static menu pages keep the last submitted framebuffer displayed and skip all rendering while idle, with an unconditional first draw. Vita icon and LiveArea assets share one uniform 4x4 colored block mark, and the in-game wordmark uses the taller condensed font.
 
-Build #115 is the current automated native build attempt. Do not mark the candidate hardware-validated until installation, repeated redraw, and active gameplay are measured on the Vita. The 0-1 FPS report remains unresolved until real device timing confirms the result.
+Build #117 is the current automated native build attempt. Do not mark the candidate hardware-validated until installation, repeated redraw, and active gameplay are measured on the Vita. The 0-1 FPS report remains unresolved until real device timing confirms the result.
 
 
 ## Final cleanup candidate: Build #112
@@ -96,3 +96,10 @@ Build #115 is the current automated native build attempt. Do not mark the candid
 A final source correction tracks uncapped real elapsed time separately from the capped animation delta. Status messages now expire in real time, preventing an audio warning from keeping the menu in its expensive redraw path for an extended period when frame times are already slow. The rendering regression test checks that distinction.
 
 Build #115 includes this correction together with the DMA presenter, triple GXM texture rotation, static-menu zero-render path, and updated LiveArea/logo assets. Automated native build and package verification are still pending. Physical Vita testing remains necessary to confirm normal gameplay FPS.
+
+
+## Build #117: status-banner and idle-menu correction
+
+Status messages no longer force a continuous full-screen redraw. The launcher counts their duration using real elapsed time, keeps the currently displayed framebuffer visible, and redraws once to remove a message after it expires. Animation time remains separately capped for stable movement. The new regression test covers this behavior.
+
+Build #117 is the current automated package attempt. It contains the complete rendering/branding changes and must pass native build, archive, and checksum checks. Physical PS Vita validation remains the only way to certify the actual frame rate.
