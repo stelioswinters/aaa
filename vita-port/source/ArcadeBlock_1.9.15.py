@@ -3082,6 +3082,7 @@ class ArcadeBlockApp:
         perf_draw_ms = 0.0
         perf_event_ms = 0.0
         static_pages = ("title", "selector", "settings", "help")
+        has_presented = False
         while self.running:
             is_static_page = sys.platform == "vita" and self.page in static_pages
             tick_rate = 30 if is_static_page else FPS
@@ -3092,19 +3093,18 @@ class ArcadeBlockApp:
             for event in events:
                 self._handle_event(event)
 
-            # The Vita menu screens are static between input events. Keep
-            # polling responsive at 30 Hz, but do not repaint and DMA-upload
-            # an unchanged full-resolution framebuffer on every idle tick.
-            if (sys.platform == "vita" and self.page in static_pages
-                    and not events and self.status_timer <= 0):
-                cached_present = getattr(self.pg.display, "present_cached", None)
-                if callable(cached_present):
-                    dw, dh, ox, oy = self.viewport
-                    if cached_present((ox, oy, dw, dh), PALETTE["bg"]):
-                        continue
+            # Vita keeps scanning the last submitted framebuffer. Static
+            # launcher pages only need event polling until something changes.
+            # Draw the first frame unconditionally, then avoid all render,
+            # texture-lock, cache-flush, DMA and GXM work while idle.
+            if (sys.platform == "vita" and has_presented
+                    and self.page in static_pages and not events
+                    and self.status_timer <= 0):
+                continue
 
             draw_started = time.perf_counter()
             self.draw(dt)
+            has_presented = True
             frame_finished = time.perf_counter()
             perf_event_ms += (draw_started - event_started) * 1000.0
             perf_draw_ms += (frame_finished - draw_started) * 1000.0
