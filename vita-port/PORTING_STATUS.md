@@ -132,3 +132,12 @@ The Build #86 device log identified a fatal redraw error: `pygame_sdl2.error: Su
 The presenter now acquires the source surface lock exactly once and places all work after acquisition inside its matching `try/finally`, guaranteeing one unlock on successful and exceptional paths. The streaming texture lock now has its own `try/finally` and is always released even if cache or DMA work raises.
 
 Build-time guards reject any generated presenter that has more or fewer than one source-surface lock/unlock or one streaming-texture lock/unlock, or whose release is not protected by a matching `finally`. A dedicated `test_vita_presenter_patch.py` regression is part of CI. The next VPK must pass this native build and then be checked on the Vita for repeated frame redraw, title-to-selector navigation, cartridge launch, return to title, and reopen stability. The Build #86 package should not be used because it contains the unbalanced lock bug.
+
+
+## December 18, 2026: Build #91 lock-balance fix packaged successfully
+
+GitHub Actions run #91 (run ID `50251249437`) completed successfully from code commit `aa0e4c3acc2b2f7080b8ca9d64b19bac75c8806a` on `arcadeblock-vita-port`. The workflow ran the presenter lock-balance regression test before the native build. The full ArcadeBlock QA, all fourteen cartridge source checks, deterministic collection stress suite, native Vita build, and final VPK integrity checks passed.
+
+The generated package is `ArcadeBlock_Vita.vpk`, artifact ID `17205419702`. Its SHA-256 is `f183e503c62ff7b68092407436018a6d62a01ffe39133e59d3f6efb8a3a7622b`. The downloaded artifact archive and the VPK itself both pass ZIP integrity checks, and the embedded build checksum matches an independent calculation.
+
+Build #91 replaces Build #86 as the current install candidate. Build #86 remains invalid and must not be used. Build #91 has not yet been confirmed on physical Vita hardware. In particular, repeat-frame redraw, title/selector navigation, cartridge launch and return, FPS, long-session stability, and device-specific behavior remain open until tested on the console.
