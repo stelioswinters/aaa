@@ -151,7 +151,7 @@ The Vita launcher polls static title, selector, settings, and help pages at 30 H
 
 The title wordmark uses a taller DejaVu Sans bold face with a consistent cyan/white treatment. The home-screen bubble icon and LiveArea images now share one uniform 4x4 arrangement of same-sized colored blocks. The build regression test generates and checks all four image assets and validates the idle-render behavior.
 
-This is a menu-side rendering optimization and brand consistency pass. It is not a claim that the 0-1 FPS issue is fixed inside active cartridges. Build #99 must pass CI and physical device testing is still required.
+This is a menu-side rendering optimization and brand consistency pass. It is not a claim that the 0-1 FPS issue is fixed inside active cartridges. The latest native candidate must pass CI and then be checked on physical hardware.
 
 
 ## December 18, 2026: Rotate GXM upload textures to overlap CPU and GPU work
@@ -162,4 +162,4 @@ The native presenter now allocates three streaming textures and rotates uploads 
 
 The existing DMA path, source cache writeback, safe source and texture lock release, and CPU-upload fallback are retained. The idle launcher now leaves its last submitted framebuffer on display without any repeated GXM presents. It always performs the first full draw before it can enter the idle-skip path.
 
-The triple-texture and scene-capture changes are guarded by `test_vita_triple_buffer_patch.py`. The first idle frame, static-page cached redraw, shared 4x4 LiveArea/bubble logo, and taller wordmark are covered by `test_vita_render_optimizations.py`. Build #106 is the current native build attempt. This is a pipeline optimization, not an on-device FPS claim. Active gameplay performance still requires measuring a real cartridge on the Vita.
+The triple-texture and scene-capture changes are guarded by `test_vita_triple_buffer_patch.py`. The first idle frame, zero-render static-menu polling, shared 4x4 LiveArea/bubble logo, and taller wordmark are covered by `test_vita_render_optimizations.py`. Build #109 is the current native build attempt. This is a pipeline optimization, not an on-device FPS claim. Active gameplay performance still requires measuring a real cartridge on the Vita.
