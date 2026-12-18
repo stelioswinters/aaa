@@ -69,7 +69,7 @@ The previous VPK included a local GXM change that waited for the whole GPU conte
 
 ## December 18, 2026: idle-render and branding candidate
 
-The latest code candidate adds cached GXM re-presentation for idle launcher pages, avoiding repeated software redraw and full-frame DMA uploads while keeping a 30 Hz present loop. It also uses a taller consistent wordmark and one shared 4x4 tile mark for the Vita bubble and LiveArea images. A new regression test covers these changes.
+The latest code candidate skips all rendering and GXM presentation on idle static launcher pages while continuing input polling. It also uses a taller consistent wordmark and one shared 4x4 tile mark for the Vita bubble and LiveArea images. A new regression test covers these changes.
 
 The device report still indicates a one-core bottleneck at 0-1 FPS after Build #91. The new changes specifically reduce idle menu work. Active cartridge performance is not yet resolved by this pass and must be measured separately using the existing per-stage presenter and game timing logs. The latest native package candidate must pass automated checks and physical Vita testing before it can be marked hardware-validated.
 
@@ -80,4 +80,12 @@ The next performance candidate adds three rotating GXM streaming textures and pe
 
 The presenter keeps the DMA upload and CPU fallback. Static menu pages keep the last submitted framebuffer displayed and skip all rendering while idle, with an unconditional first draw. Vita icon and LiveArea assets share one uniform 4x4 colored block mark, and the in-game wordmark uses the taller condensed font.
 
-Build #109 is the current automated native build attempt. Do not mark the candidate hardware-validated until installation, repeated redraw, and active gameplay are measured on the Vita. The 0-1 FPS report remains unresolved until real device timing confirms the result.
+Build #112 is the current automated native build attempt. Do not mark the candidate hardware-validated until installation, repeated redraw, and active gameplay are measured on the Vita. The 0-1 FPS report remains unresolved until real device timing confirms the result.
+
+
+## Final cleanup candidate: Build #112
+
+- Regressions covered in CI: GXM lock balance, triple-texture scene tracking, embedded build-patch Python syntax, static-menu idle behavior, shared bubble/LiveArea logo layout, runtime adapters, persistence, and all fourteen cartridge sources.
+- Source QA and deterministic collection stress checks passed in Build #109 before its embedded build-script quoting failure. The quote fix and parser guard are included in Build #112.
+- The native VPK must pass Cython compilation, cross-linking, packaging, archive integrity, and checksum generation before it is considered a build candidate.
+- Physical PS Vita testing is still required. The Build #91 log reported 0.9 to 1.1 FPS, with approximately 889 to 970 ms in title draw/present. No claim of normal FPS is made until the new package is measured on the device.
