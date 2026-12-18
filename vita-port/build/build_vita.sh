@@ -681,22 +681,24 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
                     (<uintptr_t>source.surface.pixels & 15) == 0):
                 if SDL_LockTexture(
                         self.present_texture, NULL, &upload_pixels, &texture_pitch) == 0:
-                    _vita_present_stats_last_pitch = texture_pitch
-                    if (texture_pitch == source.surface.pitch and
-                            (<uintptr_t>upload_pixels & 15) == 0):
-                        t_stage = time.perf_counter()
-                        cache_result = sceCompatCache(
-                            2, source.surface.pixels, upload_size)
-                        cache_ms = time.perf_counter() - t_stage
-                        _vita_present_stats_last_cache = cache_result
-                        if cache_result == 0:
+                    try:
+                        _vita_present_stats_last_pitch = texture_pitch
+                        if (texture_pitch == source.surface.pitch and
+                                (<uintptr_t>upload_pixels & 15) == 0):
                             t_stage = time.perf_counter()
-                            dma_result = sceDmacMemcpy(
-                                upload_pixels, source.surface.pixels, upload_size)
-                            dma_ms = time.perf_counter() - t_stage
-                            _vita_present_stats_last_dma = dma_result
-                            uploaded = (dma_result >= 0)
-                    SDL_UnlockTexture(self.present_texture)
+                            cache_result = sceCompatCache(
+                                2, source.surface.pixels, upload_size)
+                            cache_ms = time.perf_counter() - t_stage
+                            _vita_present_stats_last_cache = cache_result
+                            if cache_result == 0:
+                                t_stage = time.perf_counter()
+                                dma_result = sceDmacMemcpy(
+                                    upload_pixels, source.surface.pixels, upload_size)
+                                dma_ms = time.perf_counter() - t_stage
+                                _vita_present_stats_last_dma = dma_result
+                                uploaded = (dma_result >= 0)
+                    finally:
+                        SDL_UnlockTexture(self.present_texture)
 
             if not uploaded:
                 t_stage = time.perf_counter()
