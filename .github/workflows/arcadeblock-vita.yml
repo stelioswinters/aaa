@@ -91,6 +91,7 @@ jobs:
           python -m compileall -q vita-port
           ruff check --select F821 --target-version py311 vita-port
           python vita-port/tests/test_vita_presenter_patch.py
+          python vita-port/tests/test_vita_render_optimizations.py
           PYTHONPATH=vita-port/runtime python vita-port/tests/test_numpy_compat.py
           python vita-port/tests/test_vita_runtime_adapter.py
           python vita-port/tests/test_vita_storage.py
