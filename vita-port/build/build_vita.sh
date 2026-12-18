@@ -566,6 +566,15 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
         window-surface path. The source remains in normal Pygame memory;
         GXM handles the final scaling and display copy.
         """
+        global _vita_present_stats_start, _vita_present_stats_frames
+        global _vita_present_stats_clear, _vita_present_stats_lock
+        global _vita_present_stats_upload, _vita_present_stats_cache
+        global _vita_present_stats_dma, _vita_present_stats_cpu_upload
+        global _vita_present_stats_copy, _vita_present_stats_present
+        global _vita_present_stats_dma_ok, _vita_present_stats_cpu_fallback
+        global _vita_present_stats_last_cache, _vita_present_stats_last_dma
+        global _vita_present_stats_last_pitch, _vita_present_stats_last_source_pitch
+        global _vita_present_stats_last_bytes
         cdef SDL_Rect dstrect
         cdef SDL_Rect *dst_ptr = NULL
         cdef Uint32 pixel_format
