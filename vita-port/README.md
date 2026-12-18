@@ -37,7 +37,7 @@ Most saves and settings are stored locally under `ux0:data/ArcadeBlock`. BlockaB
 
 The native build is automated by `.github/workflows/arcadeblock-vita.yml` on the `arcadeblock-vita-port` branch. It pins the Vita CPython, Ren'Py Vita, and PVR sources, runs the source and adapter tests, builds the native runtime, packages the VPK, checks the package contents, and writes a SHA-256 checksum.
 
-See [PORTING_STATUS.md](PORTING_STATUS.md) for the current gate status and [VITA_COMPATIBILITY_AUDIT.md](VITA_COMPATIBILITY_AUDIT.md) for the detailed API and validation record.
+See [PORTING_STATUS.md](PORTING_STATUS.md) for the current gate status, [VITA_COMPATIBILITY_AUDIT.md](VITA_COMPATIBILITY_AUDIT.md) for the detailed API and validation record, and [RELEASE_READINESS.md](RELEASE_READINESS.md) for the hardware and public redistribution gates.
 
 ## Release limitation
 
