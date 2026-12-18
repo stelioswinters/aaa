@@ -26,6 +26,11 @@ os.environ.setdefault("SDL_MOUSE_TOUCH_EVENTS", "1")
 # ArcadeBlock renders into software Pygame surfaces, so explicitly request a
 # normal SDL/Vita window before pygame_sdl2 is imported or creates a window.
 os.environ["PYGAME_SDL2_AVOID_GL"] = "1"
+# Use SDL2's native Vita GXM renderer for the software-surface upload.
+# This is not OpenGL: it is the accelerated SDL renderer compiled by default
+# for Vita and avoids writing every game pixel directly into CDRAM.
+os.environ["SDL_RENDER_DRIVER"] = "VITA gxm"
+os.environ["SDL_FRAMEBUFFER_ACCELERATION"] = "1"
 
 # Ren'Py-Vita-8 unmounts app0: before starting Python and addresses the
 # installed application by its ux0:app title-ID path.
@@ -595,7 +600,16 @@ def _vita_set_mode(size=(960, 544), flags=0, *args, **kwargs):
     _boot_note("Creating software display window 960x544; avoid_gl=" +
                os.environ.get("PYGAME_SDL2_AVOID_GL", "unset"))
     try:
-        return _original_set_mode((960, 544), 0)
+        screen = _original_set_mode((960, 544), 0)
+        renderer_query = getattr(pygame.display, "get_renderer_name", None)
+        renderer_name = renderer_query() if callable(renderer_query) else None
+        _boot_note("SDL renderer=" + repr(renderer_name))
+        if _IS_VITA and renderer_name != "VITA gxm":
+            raise RuntimeError(
+                "ArcadeBlock requires the accelerated VITA gxm renderer; "
+                "refusing the slow direct-framebuffer fallback. Renderer=" +
+                repr(renderer_name))
+        return screen
     except Exception:
         _VITA_WINDOW_CREATION_FAILED = True
         _boot_note("Vita SDL window creation failed:")
