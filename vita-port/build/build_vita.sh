@@ -462,6 +462,26 @@ from pygame_sdl2.locals import SRCALPHA, GL_SWAP_CONTROL
 imports_replacement = """from libc.stdlib cimport calloc, free
 from libc.stdint cimport uintptr_t
 from pygame_sdl2.locals import SRCALPHA, GL_SWAP_CONTROL
+import time
+
+cdef double _vita_present_stats_start = 0.0
+cdef int _vita_present_stats_frames = 0
+cdef double _vita_present_stats_clear = 0.0
+cdef double _vita_present_stats_lock = 0.0
+cdef double _vita_present_stats_upload = 0.0
+cdef double _vita_present_stats_cache = 0.0
+cdef double _vita_present_stats_dma = 0.0
+cdef double _vita_present_stats_cpu_upload = 0.0
+cdef double _vita_present_stats_copy = 0.0
+cdef double _vita_present_stats_present = 0.0
+cdef int _vita_present_stats_dma_ok = 0
+cdef int _vita_present_stats_cpu_fallback = 0
+cdef int _vita_present_stats_last_cache = 0
+cdef int _vita_present_stats_last_dma = 0
+cdef int _vita_present_stats_last_pitch = 0
+cdef int _vita_present_stats_last_source_pitch = 0
+cdef int _vita_present_stats_last_bytes = 0
+
 """ + """
 cdef extern from "psp2/kernel/dmac.h":
     int sceDmacMemcpy(void *dst, const void *src, unsigned int size)
@@ -562,6 +582,19 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
         cdef Uint8 green
         cdef Uint8 blue
         cdef Uint8 alpha
+        cdef double t_frame
+        cdef double t_clear
+        cdef double t_surface_locked
+        cdef double t_upload_end
+        cdef double t_copy_end
+        cdef double t_present_end
+        cdef double t_stage
+        cdef double cache_ms
+        cdef double dma_ms
+        cdef double cpu_upload_ms
+        cdef double stage_ms
+        cdef int frames
+        cdef double elapsed
 
         if self.gl_context != NULL:
             return False
@@ -607,16 +640,29 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
         blue = int(clear_color[2]) if len(clear_color) > 2 else 0
         alpha = int(clear_color[3]) if len(clear_color) > 3 else 255
 
+        t_frame = time.perf_counter()
         if SDL_SetRenderDrawColor(self.present_renderer, red, green, blue, alpha):
             raise error()
         if SDL_RenderClear(self.present_renderer):
             raise error()
+        t_clear = time.perf_counter()
 
         if SDL_LockSurface(source.surface):
             raise error()
+        cache_ms = 0.0
+        dma_ms = 0.0
+        cpu_upload_ms = 0.0
+        if SDL_LockSurface(source.surface):
+            raise error()
+        t_surface_locked = time.perf_counter()
         try:
             uploaded = False
             upload_size = <unsigned int>(source.surface.pitch * height)
+            _vita_present_stats_last_bytes = <int>upload_size
+            _vita_present_stats_last_source_pitch = source.surface.pitch
+            _vita_present_stats_last_pitch = 0
+            _vita_present_stats_last_cache = 0
+            _vita_present_stats_last_dma = 0
 
             # Vita CDRAM is uncached. Flush the cached Pygame source surface,
             # then let the DMA engine transfer it into the GXM streaming
@@ -628,30 +674,96 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
                     (<uintptr_t>source.surface.pixels & 15) == 0):
                 if SDL_LockTexture(
                         self.present_texture, NULL, &upload_pixels, &texture_pitch) == 0:
+                    _vita_present_stats_last_pitch = texture_pitch
                     if (texture_pitch == source.surface.pitch and
                             (<uintptr_t>upload_pixels & 15) == 0):
+                        t_stage = time.perf_counter()
                         cache_result = sceCompatCache(
                             2, source.surface.pixels, upload_size)
+                        cache_ms = time.perf_counter() - t_stage
+                        _vita_present_stats_last_cache = cache_result
                         if cache_result == 0:
+                            t_stage = time.perf_counter()
                             dma_result = sceDmacMemcpy(
                                 upload_pixels, source.surface.pixels, upload_size)
+                            dma_ms = time.perf_counter() - t_stage
+                            _vita_present_stats_last_dma = dma_result
                             uploaded = (dma_result >= 0)
                     SDL_UnlockTexture(self.present_texture)
 
             if not uploaded:
+                t_stage = time.perf_counter()
                 result = SDL_UpdateTexture(
                     self.present_texture, NULL,
                     source.surface.pixels, source.surface.pitch)
+                cpu_upload_ms = time.perf_counter() - t_stage
             else:
                 result = 0
         finally:
             SDL_UnlockSurface(source.surface)
+        t_upload_end = time.perf_counter()
         if result:
             raise error()
 
         if SDL_RenderCopy(self.present_renderer, self.present_texture, NULL, dst_ptr):
             raise error()
+        t_copy_end = time.perf_counter()
         SDL_RenderPresent(self.present_renderer)
+        t_present_end = time.perf_counter()
+
+        if _vita_present_stats_start <= 0.0:
+            _vita_present_stats_start = t_frame
+        _vita_present_stats_frames += 1
+        _vita_present_stats_clear += (t_clear - t_frame) * 1000.0
+        _vita_present_stats_lock += (t_surface_locked - t_clear) * 1000.0
+        _vita_present_stats_upload += (t_upload_end - t_surface_locked) * 1000.0
+        _vita_present_stats_cache += cache_ms * 1000.0
+        _vita_present_stats_dma += dma_ms * 1000.0
+        _vita_present_stats_cpu_upload += cpu_upload_ms * 1000.0
+        _vita_present_stats_copy += (t_copy_end - t_upload_end) * 1000.0
+        _vita_present_stats_present += (t_present_end - t_copy_end) * 1000.0
+        if uploaded:
+            _vita_present_stats_dma_ok += 1
+        else:
+            _vita_present_stats_cpu_fallback += 1
+
+        elapsed = t_present_end - _vita_present_stats_start
+        if elapsed >= 5.0:
+            frames = max(1, _vita_present_stats_frames)
+            print(
+                "[VITA PERF PRESENT] frames={} clear_ms={:.1f} surface_lock_ms={:.1f} upload_total_ms={:.1f} cache_ms={:.1f} dma_ms={:.1f} cpu_upload_ms={:.1f} render_copy_ms={:.1f} render_present_ms={:.1f} dma_ok={} cpu_fallback={} size={}x{} pitch={}/{} bytes={} cache_rc={} dma_rc={}".format(
+                    frames,
+                    _vita_present_stats_clear / frames,
+                    _vita_present_stats_lock / frames,
+                    _vita_present_stats_upload / frames,
+                    _vita_present_stats_cache / frames,
+                    _vita_present_stats_dma / frames,
+                    _vita_present_stats_cpu_upload / frames,
+                    _vita_present_stats_copy / frames,
+                    _vita_present_stats_present / frames,
+                    _vita_present_stats_dma_ok,
+                    _vita_present_stats_cpu_fallback,
+                    width,
+                    height,
+                    _vita_present_stats_last_pitch,
+                    _vita_present_stats_last_source_pitch,
+                    _vita_present_stats_last_bytes,
+                    _vita_present_stats_last_cache,
+                    _vita_present_stats_last_dma,
+                )
+            )
+            _vita_present_stats_start = t_present_end
+            _vita_present_stats_frames = 0
+            _vita_present_stats_clear = 0.0
+            _vita_present_stats_lock = 0.0
+            _vita_present_stats_upload = 0.0
+            _vita_present_stats_cache = 0.0
+            _vita_present_stats_dma = 0.0
+            _vita_present_stats_cpu_upload = 0.0
+            _vita_present_stats_copy = 0.0
+            _vita_present_stats_present = 0.0
+            _vita_present_stats_dma_ok = 0
+            _vita_present_stats_cpu_fallback = 0
         return True
 
     def get_surface(self):
