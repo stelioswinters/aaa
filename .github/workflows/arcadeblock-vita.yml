@@ -53,6 +53,26 @@ jobs:
       - name: Run source regression suite and build VPK
         run: |
           set -euo pipefail
+          bash -n vita-port/build/build_vita.sh
+          python - <<'PY'
+          from pathlib import Path
+          build = Path("vita-port/build/build_vita.sh").read_text()
+          source = Path("vita-port/source/ArcadeBlock_1.9.15.py").read_text()
+          required_build_markers = (
+              'renderer.write_text(rs)\\nPY\\n\\nSDL_BUILD=',
+              'texture->access == SDL_TEXTUREACCESS_STREAMING',
+              'sceGxmFinish(data->gxm_context)',
+              'upload_size >= 65536',
+              'scePowerSetBusClockFrequency(222)',
+          )
+          missing = [marker for marker in required_build_markers if marker not in build]
+          if missing:
+              raise SystemExit("Vita build optimizations missing: " + repr(missing))
+          accelerated = source.index('accelerated_present = getattr(pg.display, "present_surface", None)')
+          fallback = source.index('self.game_scaled_surface = pg.Surface((dw, dh)).convert()', accelerated)
+          if fallback < accelerated:
+              raise SystemExit("CPU scaled-frame fallback is not lazy")
+          PY
           python -m compileall -q vita-port
           ruff check --select F821 --target-version py311 vita-port
           PYTHONPATH=vita-port/runtime python vita-port/tests/test_numpy_compat.py
