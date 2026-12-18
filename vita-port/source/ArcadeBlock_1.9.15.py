@@ -2200,7 +2200,8 @@ class ArcadeBlockApp:
 
     def _status_line(self, dt=1 / FPS):
         if self.status_message and self.status_timer > 0:
-            self.status_timer = max(0.0, self.status_timer - dt)
+            timer_dt = max(0.0, float(getattr(self, "real_frame_dt", dt)))
+            self.status_timer = max(0.0, self.status_timer - timer_dt)
             self._text(self.status_message, self.fonts["tiny"], PALETTE["muted"],
                        (WIDTH // 2, HEIGHT - 18), center=True, shadow=False)
 
