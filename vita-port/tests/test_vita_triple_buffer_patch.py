@@ -43,6 +43,7 @@ def main() -> None:
 
     assert "target_index = self.present_next_index" in live
     assert "vita_gxm_finish_scene(scene_context)" in live
+    assert "for i in range(3):\n                self.present_scene_contexts[i] = NULL" in live
     assert "self.present_texture = self.present_textures[target_index]" in live
     assert "self.present_scene_contexts[target_index] = scene_context" in live
     assert "self.present_next_index = (target_index + 1) % 3" in live
