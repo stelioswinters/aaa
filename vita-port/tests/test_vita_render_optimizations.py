@@ -22,10 +22,14 @@ def test_launcher_avoids_idle_menu_redraws() -> None:
         "real_dt = max(0.0, self.clock.tick(tick_rate) / 1000.0)",
         "dt = min(0.05, real_dt)",
         "self.real_frame_dt = real_dt",
-        'timer_dt = max(0.0, float(getattr(self, "real_frame_dt", dt)))',
+        "status_expired = False",
+        "self.status_timer = max(0.0, self.status_timer - real_dt)",
+        "and not status_expired",
+        'self._text(self.status_message, self.fonts["tiny"]',
     )
     missing = [marker for marker in required if marker not in source]
     assert not missing, f"Vita static-menu optimization missing: {missing}"
+    assert "self.status_timer = max(0.0, self.status_timer - dt)" not in source
 
 
 def test_tall_consistent_wordmark() -> None:
