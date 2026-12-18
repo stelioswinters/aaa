@@ -1943,15 +1943,18 @@ class ArcadeBlockApp:
             return
         pg = self.pg
         dw, dh, ox, oy = self._game_viewport(surface.get_size())
-        if self.game_scaled_surface is None or self.game_scaled_surface.get_size() != (dw, dh):
-            self.game_scaled_surface = pg.Surface((dw, dh)).convert()
-        # Upload the original game surface once and let the Vita GXM GPU
-        # scale it to the physical display. This avoids software scaling,
-        # an additional full-frame blit, and drawing into CDRAM.
+        # Prefer the GXM path before allocating any CPU-side scaled buffer.
+        # Most Vita frames return here, so this avoids a redundant 960x540
+        # allocation and conversion for every game session.
         accelerated_present = getattr(pg.display, "present_surface", None)
         if callable(accelerated_present) and not self.game_guide_visible:
             if accelerated_present(surface, (ox, oy, dw, dh), PALETTE["bg"]):
                 return
+
+        # Allocate the software fallback lazily, only when GXM is unavailable
+        # or a game guide overlay requires CPU-side composition.
+        if self.game_scaled_surface is None or self.game_scaled_surface.get_size() != (dw, dh):
+            self.game_scaled_surface = pg.Surface((dw, dh)).convert()
 
         if surface.get_size() == (dw, dh):
             self.game_scaled_surface = surface
