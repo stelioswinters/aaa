@@ -93,3 +93,12 @@ The previous bootable build had enabled SDL's direct Vita window-framebuffer cal
 The next build restores the upstream disabled state and forces the SDL native `VITA gxm` accelerated renderer for SDL's window-texture framebuffer route. That route keeps the Pygame surface in normal memory, uploads it as a texture and uses GXM for the final presentation. A reusable pygame_sdl2 streaming-texture presenter now bypasses ArcadeBlock's CPU scale and extra full-screen blit. The boot shim logs the active renderer and refuses any non-GXM fallback. The game loop also logs periodic `[VITA PERF GAME]` measurements for total frame time and presentation time, while the launcher logs event and draw/present time.
 
 Host tests cover renderer selection and fallback rejection. The performance fix is source-complete but not yet build- or hardware-verified in this entry; retain the hardware FPS acceptance step until the new package is run on the console.
+
+
+## December 18, 2026: DMA upload and Vita bus clocks
+
+The GXM presenter now uses Vita DMA for large contiguous Pygame surfaces. Before DMA reads cached source pixels, it calls `sceCompatCache(SCE_COMPAT_CACHE_WRITEBACK, ...)`; it then uses `sceDmacMemcpy` into the locked GXM streaming texture. This is restricted to frames at least 16 KiB with contiguous source rows and matching source/texture pitches. If cache writeback or DMA fails, if pitches differ, or if the frame is smaller, the presenter falls back to SDL's original `SDL_UpdateTexture` path. DMA success is any non-negative SDK return.
+
+The native launcher now requests CPU 444 MHz and GPU 222 MHz (the existing Ren'Py Vita performance profile), plus BUS 166 MHz and GPU crossbar 166 MHz. Actual values are placed in the environment and written to `ux0:data/ArcadeBlock/boot.log`. These are public Vita user-mode clock controls. No kernel overclock or custom power plugin is required.
+
+The DMA motivation is supported by independent Vita GXM work: Turbo GreenVita reports its old CPU copy from uncached CDRAM taking about 20.5 ms for a 720p NV12 frame, reduced to about 1.06 ms using DMA. Those measurements belong to that project and are not an ArcadeBlock benchmark. ArcadeBlock still requires on-device measurement. Its per-game log reports frame and presentation time; compare those with the logged clock rates. A future optimisation candidate is triple streaming textures with per-texture GXM scene tracking, but it is intentionally deferred until actual ArcadeBlock timings show texture-reuse stalls.
