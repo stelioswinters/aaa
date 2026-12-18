@@ -65,3 +65,10 @@ The previous VPK included a local GXM change that waited for the whole GPU conte
 - VPK SHA-256: `f183e503c62ff7b68092407436018a6d62a01ffe39133e59d3f6efb8a3a7622b`.
 - The archived VPK passes ZIP integrity checks and its embedded checksum matches an independent calculation.
 - Build #91 replaces Build #86 as the current install candidate. Physical-device launch, repeat-frame redraw, gameplay, performance, and long-session validation are still required. CI success is not a hardware test.
+
+
+## December 18, 2026: idle-render and branding candidate
+
+The latest code candidate adds cached GXM re-presentation for idle launcher pages, avoiding repeated software redraw and full-frame DMA uploads while keeping a 30 Hz present loop. It also uses a taller consistent wordmark and one shared 4x4 tile mark for the Vita bubble and LiveArea images. A new regression test covers these changes.
+
+The device report still indicates a one-core bottleneck at 0-1 FPS after Build #91. The new changes specifically reduce idle menu work. Active cartridge performance is not yet resolved by this pass and must be measured separately using the existing per-stage presenter and game timing logs. Build #99 is the next automated package candidate; do not mark it as hardware-validated before Vita testing.
