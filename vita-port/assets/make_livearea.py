@@ -2,7 +2,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = Path(__file__).resolve().parent
-FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"
 
 NAVY_TOP = (13, 19, 37)
 NAVY_BOTTOM = (20, 33, 56)
@@ -13,6 +13,15 @@ PALETTE = {
     "amber": (235, 166, 75),
     "violet": (157, 121, 218),
 }
+
+# One consistent 4x4 mark for the LiveArea artwork and the home-screen bubble.
+# Each colored tetromino is a clean 2x2 group with identical cell dimensions.
+LOGO_PATTERN = (
+    (0, 0, "cyan"), (1, 0, "cyan"), (2, 0, "blue"), (3, 0, "blue"),
+    (0, 1, "cyan"), (1, 1, "cyan"), (2, 1, "blue"), (3, 1, "blue"),
+    (0, 2, "amber"), (1, 2, "amber"), (2, 2, "mint"), (3, 2, "mint"),
+    (0, 3, "amber"), (1, 3, "amber"), (2, 3, "violet"), (3, 3, "violet"),
+)
 
 
 def font(path, size):
@@ -50,9 +59,14 @@ def draw_tile(draw, x, y, size, color, radius):
               fill=highlight, width=1)
 
 
+def draw_logo_mark(draw, x, y, cell, gap, radius):
+    for col, row, shade in LOGO_PATTERN:
+        draw_tile(draw, x + col * (cell + gap), y + row * (cell + gap),
+                  cell, PALETTE[shade], radius)
+
+
 def main_icon():
-    # Full-bleed square artwork. The block cluster uses almost the entire
-    # canvas, with no inset frame or tiny monogram.
+    # The bubble uses the exact same 4x4 tile layout as the larger LiveArea art.
     size = 128
     image = gradient((size, size), (15, 23, 42), (10, 17, 33))
     draw = ImageDraw.Draw(image)
@@ -61,19 +75,43 @@ def main_icon():
     for y in range(0, size, 16):
         draw.line((0, y, size, y), fill=(20, 31, 51), width=1)
 
-    cell, gap, origin = 28, 2, 5
-    pattern = [
-        (1, 0, "cyan"), (2, 0, "cyan"),
-        (0, 1, "amber"), (1, 1, "cyan"), (2, 1, "blue"), (3, 1, "blue"),
-        (0, 2, "amber"), (1, 2, "amber"), (2, 2, "violet"), (3, 2, "violet"),
-        (1, 3, "mint"), (2, 3, "mint"),
-    ]
-    for col, row, shade in pattern:
-        x = origin + col * (cell + gap)
-        y = origin + row * (cell + gap)
-        draw_tile(draw, x, y, cell, PALETTE[shade], 4)
+    cell, gap = 25, 2
+    total = 4 * cell + 3 * gap
+    origin = (size - total) // 2
+    draw_logo_mark(draw, origin, origin, cell, gap, 4)
     image = image.quantize(colors=256, method=Image.Quantize.MEDIANCUT)
     image.save(OUT / "icon0.png", optimize=True)
+
+
+def draw_tall_wordmark(draw, x, y, max_width, height):
+    title_size = max(34, int(height * 0.125))
+    tracking = max(1, int(title_size * 0.025))
+    title_font = font(FONT_BOLD, title_size)
+    title = "ARCADEBLOCK"
+    widths = [draw.textlength(char, font=title_font) for char in title]
+    total_width = sum(widths) + tracking * (len(title) - 1)
+    while total_width > max_width and title_size > 30:
+        title_size -= 1
+        title_font = font(FONT_BOLD, title_size)
+        widths = [draw.textlength(char, font=title_font) for char in title]
+        total_width = sum(widths) + tracking * (len(title) - 1)
+    tracking = max(1, int(title_size * 0.025))
+    total_width = sum(widths) + tracking * (len(title) - 1)
+    cursor = int(x)
+    text_y = int(y)
+    for index, char in enumerate(title):
+        draw.text((cursor + 2, text_y + 3), char, font=title_font,
+                  fill=(3, 8, 17), stroke_width=1, stroke_fill=(3, 8, 17))
+        draw.text((cursor, text_y), char, font=title_font,
+                  fill=(240, 245, 250), stroke_width=1,
+                  stroke_fill=(74, 111, 143))
+        cursor += int(widths[index]) + tracking
+    underline_y = text_y + title_size + int(height * 0.035)
+    draw.rounded_rectangle(
+        (int(x), underline_y, int(x) + int(max_width * 0.48),
+         underline_y + max(5, int(height * 0.018))),
+        radius=4, fill=PALETTE["cyan"]
+    )
 
 
 def hero(size, with_title=True):
@@ -81,7 +119,6 @@ def hero(size, with_title=True):
     image = gradient(size)
     draw = ImageDraw.Draw(image)
 
-    # A quiet board grid gives the composition context without visual noise.
     board_x, board_y = int(width * 0.59), int(height * 0.13)
     board_w, board_h = int(width * 0.34), int(height * 0.76)
     step_x, step_y = max(18, board_w // 7), max(18, board_h // 7)
@@ -90,38 +127,20 @@ def hero(size, with_title=True):
     for y in range(board_y, board_y + board_h + 1, step_y):
         draw.line((board_x, y, board_x + board_w, y), fill=(29, 43, 68), width=1)
 
-    # A single connected arrangement reads as falling-block gameplay, not
-    # scattered floating cubes or decorative effects.
     unit = int(min(width / 13.2, height / 7.2))
     gap = max(3, unit // 14)
-    block_w = unit - gap
-    origin_x = int(width * 0.60)
-    origin_y = int(height * 0.19)
-    arrangement = [
-        (1, 0, "cyan"), (2, 0, "cyan"),
-        (0, 1, "amber"), (1, 1, "cyan"), (2, 1, "blue"),
-        (0, 2, "amber"), (1, 2, "amber"), (2, 2, "violet"), (3, 2, "violet"),
-        (1, 3, "mint"), (2, 3, "mint"), (3, 3, "violet"),
-    ]
-    for col, row, shade in arrangement:
-        x = origin_x + col * unit
-        y = origin_y + row * unit
-        draw_tile(draw, x, y, block_w, PALETTE[shade], max(5, unit // 10))
+    cell = unit - gap
+    mark_w = 4 * cell + 3 * gap
+    mark_h = mark_w
+    origin_x = int(width * 0.68)
+    origin_y = int((height - mark_h) / 2)
+    draw_logo_mark(draw, origin_x, origin_y, cell, gap, max(5, unit // 10))
 
     if with_title:
-        title_size = max(28, int(height * 0.09))
-        title_font = font(FONT_BOLD, title_size)
         title_x = int(width * 0.075)
-        title_y = int(height * 0.30)
-        draw.text((title_x + 2, title_y + 3), "ARCADEBLOCK",
-                  font=title_font, fill=(3, 8, 17))
-        draw.text((title_x, title_y), "ARCADEBLOCK",
-                  font=title_font, fill=(240, 245, 250))
-        draw.rounded_rectangle(
-            (title_x, title_y + title_size + int(height * 0.035),
-             title_x + int(width * 0.18), title_y + title_size + int(height * 0.05)),
-            radius=3, fill=PALETTE["cyan"]
-        )
+        title_y = int(height * 0.285)
+        draw_tall_wordmark(draw, title_x, title_y,
+                           int(width * 0.47), int(height * 0.53))
     return image
 
 
