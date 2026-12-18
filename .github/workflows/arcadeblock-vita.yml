@@ -64,10 +64,18 @@ jobs:
               'sceGxmFinish(data->gxm_context)',
               'upload_size >= 65536',
               'scePowerSetBusClockFrequency(222)',
+              'if (scePowerGetArmClockFrequency() < 444)',
+              'if (scePowerGetGpuClockFrequency() < 222)',
+              'if (scePowerGetBusClockFrequency() < 222)',
+              'if (scePowerGetGpuXbarClockFrequency() < 166)',
           )
           missing = [marker for marker in required_build_markers if marker not in build]
           if missing:
               raise SystemExit("Vita build optimizations missing: " + repr(missing))
+          if build.count('clock_replacement = """') != 1:
+              raise SystemExit("Vita clock profile must have exactly one active replacement")
+          if "scePowerSetBusClockFrequency(166)" in build:
+              raise SystemExit("Obsolete fixed BUS clock override detected")
           accelerated = source.index('accelerated_present = getattr(pg.display, "present_surface", None)')
           fallback = source.index('self.game_scaled_surface = pg.Surface((dw, dh)).convert()', accelerated)
           if fallback < accelerated:

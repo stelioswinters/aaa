@@ -1,0 +1,49 @@
+# ArcadeBlock Vita Release Readiness
+
+## Current state
+
+The Vita port is a release candidate, not yet a publicly certified release.
+
+- Product baseline: ArcadeBlock 1.9.15.
+- Active branch: `arcadeblock-vita-port`.
+- Vita title ID: `ABLK00001`.
+- Native resolution: 960x544.
+- Included games: all fourteen cartridges.
+- The latest completed package before the clock-profile cleanup was GitHub Actions build #82. Its host tests and native build passed, but a source review found that a second clock-profile assignment overrode the intended clock floors. That correction is being rebuilt and must pass CI before its VPK supersedes build #82.
+
+## Release gates
+
+### Automated build and source checks
+
+CI covers Python compilation, Ruff undefined-name checks, NumPy compatibility, Vita runtime adapter behavior, storage initialization, launcher QA for all fourteen cartridges, deterministic stress checks, native VitaSDK compilation, and VPK integrity.
+
+Build #82 completed 193,570 deterministic stress checks, compiled all fourteen cartridge sources, passed the launcher and adapter checks, built the native SELF executable, and passed the VPK archive and checksum checks.
+
+### Physical Vita acceptance
+
+Still required. On a real console, verify:
+
+- VitaShell installation and LiveArea launch.
+- Display, icon, background, and startup screen.
+- Cross, Circle, Square, Triangle, D-pad, analog stick, L/R, Start, Select, and touchscreen.
+- Launch, play, pause, back, restart, and game-over flows in all fourteen games.
+- Music, sound effects, repeated playback, and audio recovery.
+- Save persistence after app close and device restart.
+- Suspend/resume, low-storage behavior, long-session stability, memory use, and heat.
+
+Do not claim measured FPS or hardware stability from CI. The GXM and DMA path still needs real-device measurements. The app logs renderer, clock, game-frame, and presentation timing to `ux0:data/ArcadeBlock/boot.log`.
+
+### Public redistribution and notices
+
+Before public binary distribution, confirm redistribution permission for the PVR runtime modules bundled from the Ren'Py Vita 8 v0.2.1 PVR package. The PVR_PSP2 upstream repository does not show a standalone license file in its repository root, so its binary redistribution terms are not established by this repository alone.
+
+Complete a dependency-by-dependency notice review for the statically linked VitaSDK libraries and the bundled runtime. The current VPK includes notices for Ren'Py Vita, pygame_sdl2 (Zlib and LGPL-2.1), CPython for Vita, and DejaVu fonts. Do not infer that this is a complete notice set for every linked dependency.
+
+The original ArcadeBlock game code and assets have no project-wide license file in this branch. Select and publish an explicit license or usage policy before inviting source reuse. A public download of a binary can be offered under a separate distribution policy, provided all third-party redistribution rights are confirmed.
+
+## Performance implementation notes
+
+- The Vita window uses the native SDL GXM renderer and a reusable streaming texture presenter.
+- Large, tightly packed uploads use cache writeback and Vita DMA at a threshold of 65,536 bytes; unsupported layouts and DMA failures fall back to SDL_UpdateTexture.
+- The streaming texture is synchronized before its memory is reused. This is a correctness safeguard and may wait for GPU completion; do not claim a measured speedup without Vita timing data.
+- Clock settings are minimum floors, not forced caps: CPU 444 MHz, GPU 222 MHz, BUS 222 MHz, and GPU XBAR 166 MHz. Higher values already selected by the user are preserved.

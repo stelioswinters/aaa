@@ -781,24 +781,7 @@ clock_replacement = """    /* ArcadeBlock performance floors. Preserve higher us
         SDL_setenv("ARCADEBLOCK_VITA_XBAR_MHZ", value, 1);
     }
 """
-clock_replacement = """    /* ArcadeBlock performance profile: keep the upstream 444/222 CPU/GPU
-       clocks and raise BUS/XBAR for large streaming texture uploads. */
-    scePowerSetArmClockFrequency(444);
-    scePowerSetGpuClockFrequency(222);
-    scePowerSetBusClockFrequency(166);
-    scePowerSetGpuXbarClockFrequency(166);
-    {
-        char value[16];
-        snprintf(value, sizeof(value), "%d", scePowerGetArmClockFrequency());
-        SDL_setenv("ARCADEBLOCK_VITA_CPU_MHZ", value, 1);
-        snprintf(value, sizeof(value), "%d", scePowerGetGpuClockFrequency());
-        SDL_setenv("ARCADEBLOCK_VITA_GPU_MHZ", value, 1);
-        snprintf(value, sizeof(value), "%d", scePowerGetBusClockFrequency());
-        SDL_setenv("ARCADEBLOCK_VITA_BUS_MHZ", value, 1);
-        snprintf(value, sizeof(value), "%d", scePowerGetGpuXbarClockFrequency());
-        SDL_setenv("ARCADEBLOCK_VITA_XBAR_MHZ", value, 1);
-    }
-"""
+
 if clock_anchor not in s:
     raise SystemExit("Could not locate pinned Ren'Py power-clock block")
 s = s.replace(clock_anchor, clock_replacement, 1)
