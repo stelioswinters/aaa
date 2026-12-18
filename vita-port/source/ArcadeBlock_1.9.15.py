@@ -1807,18 +1807,18 @@ class ArcadeBlockApp:
     def _build_fonts(self):
         pg = self.pg
         mono = "DejaVu Sans Mono"
-        display = "Courier New"
+        display = "DejaVu Sans"
         self.fonts = {
             "tiny": pg.font.SysFont(mono, 14),
             "small": pg.font.SysFont(mono, 17),
             "body": pg.font.SysFont(mono, 19),
             "label": pg.font.SysFont(mono, 21, bold=True),
             "heading": pg.font.SysFont(mono, 32, bold=True),
-            "title": pg.font.SysFont(display, 76, bold=True),
-            "huge": pg.font.SysFont(display, 88, bold=True),
+            "title": pg.font.SysFont(display, 82, bold=True),
+            "huge": pg.font.SysFont(display, 96, bold=True),
             "game_name": pg.font.SysFont(mono, 17, bold=True),
-            "logo_compact": pg.font.SysFont(display, 42, bold=True),
-            "logo_full": pg.font.SysFont(display, 78, bold=True),
+            "logo_compact": pg.font.SysFont(display, 46, bold=True),
+            "logo_full": pg.font.SysFont(display, 86, bold=True),
         }
 
     def _build_assets(self):
@@ -2162,20 +2162,22 @@ class ArcadeBlockApp:
         return [pg.Rect(454, 368 + i * 64, 372, 48) for i in range(len(self.menu_items))]
 
     def _draw_wave_title(self):
-        text = "ARCADEBLOCK"
+        # A taller, calmer wordmark keeps the whole title crisp and avoids
+        # rebuilding and shifting individual glyphs on every animation frame.
         font = self.fonts["huge"]
-        colors = (PALETTE["cyan"], PALETTE["white"], PALETTE["pink"], PALETTE["yellow"])
-        glyphs = [self._cached_text(char, font, colors[i % len(colors)]) for i, char in enumerate(text)]
-        gap = 2
-        total_width = sum(glyph.get_width() for glyph in glyphs) + gap * (len(glyphs) - 1)
+        left = self._cached_text("ARCADE", font, PALETTE["cyan"])
+        right = self._cached_text("BLOCK", font, PALETTE["white"])
+        gap = max(8, font.get_height() // 10)
+        total_width = left.get_width() + right.get_width() + gap
         x = (WIDTH - total_width) // 2
-        for index, glyph in enumerate(glyphs):
-            wave_y = int(math.sin(self.animation_time * 2.7 - index * 0.48) * 8)
-            pos = (x, 142 + wave_y)
-            glow = self._cached_text(text[index], font, (27, 49, 91))
-            self.screen.blit(glow, (pos[0] + 2, pos[1] + 4))
-            self.screen.blit(glyph, pos)
-            x += glyph.get_width() + gap
+        y = 138
+        self.screen.blit(left, (x + 2, y + 4))
+        self.screen.blit(right, (x + 2, y + 4))
+        self.screen.blit(left, (x, y))
+        self.screen.blit(right, (x + left.get_width() + gap, y))
+        underline_y = y + max(left.get_height(), right.get_height()) + 8
+        self.pg.draw.rect(self.screen, PALETTE["cyan"],
+                          (x, underline_y, max(120, total_width // 3), 5))
 
     def _draw_title_page(self):
         pg = self.pg
@@ -3078,12 +3080,24 @@ class ArcadeBlockApp:
         perf_frames = 0
         perf_draw_ms = 0.0
         perf_event_ms = 0.0
+        static_pages = ("title", "selector", "settings", "help")
         while self.running:
-            dt = min(0.05, self.clock.tick(FPS) / 1000.0)
+            is_static_page = sys.platform == "vita" and self.page in static_pages
+            tick_rate = 30 if is_static_page else FPS
+            dt = min(0.05, self.clock.tick(tick_rate) / 1000.0)
             self.frame_dt = dt
             event_started = time.perf_counter()
-            for event in self.pg.event.get():
+            events = self.pg.event.get()
+            for event in events:
                 self._handle_event(event)
+
+            # The Vita menu screens are static between input events. Keep
+            # polling responsive at 30 Hz, but do not repaint and DMA-upload
+            # an unchanged full-resolution framebuffer on every idle tick.
+            if (sys.platform == "vita" and self.page in static_pages
+                    and not events and self.status_timer <= 0):
+                continue
+
             draw_started = time.perf_counter()
             self.draw(dt)
             frame_finished = time.perf_counter()
