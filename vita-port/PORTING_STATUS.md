@@ -162,7 +162,7 @@ The native presenter now allocates three streaming textures and rotates uploads 
 
 The existing DMA path, source cache writeback, safe source and texture lock release, and CPU-upload fallback are retained. The idle launcher now leaves its last submitted framebuffer on display without any repeated GXM presents. It always performs the first full draw before it can enter the idle-skip path.
 
-The triple-texture and scene-capture changes are guarded by `test_vita_triple_buffer_patch.py`. The first idle frame, zero-render static-menu polling, shared 4x4 LiveArea/bubble logo, and taller wordmark are covered by `test_vita_render_optimizations.py`. Build #112 is the current native build attempt. This is a pipeline optimization, not an on-device FPS claim. Active gameplay performance still requires measuring a real cartridge on the Vita.
+The triple-texture and scene-capture changes are guarded by `test_vita_triple_buffer_patch.py`. The first idle frame, zero-render static-menu polling, shared 4x4 LiveArea/bubble logo, and taller wordmark are covered by `test_vita_render_optimizations.py`. Build #115 is the current native build attempt. This is a pipeline optimization, not an on-device FPS claim. Active gameplay performance still requires measuring a real cartridge on the Vita.
 
 
 ## December 18, 2026: final performance and release cleanup candidate
@@ -178,3 +178,12 @@ Performance changes carried into Build #112:
 - The title logo and home-screen/LiveArea block mark share the new consistent branding.
 
 No hardware FPS figure is claimed. The supplied device log measured approximately 0.9 to 1.1 FPS and 889 to 970 ms in the combined title draw/present path on Build #91. Build #112 must first build successfully, then its actual frame timing must be measured on the Vita before normal gameplay FPS can be declared achieved.
+
+
+## December 18, 2026: correct slow-frame status timer accounting
+
+The Build #91 title log showed 0.9 to 1.1 draw/present frames per second, with event processing under 1 ms. The launcher used a capped 50 ms animation delta for the status-message timer. When a frame itself took close to one second, the status timer therefore advanced by only 50 ms per real second and kept forcing redraws long after the message should have expired.
+
+The main loop now tracks both values separately: the animation delta remains capped at 50 ms, while status-message expiry uses the actual elapsed frame time. This allows the zero-render idle-menu path to engage after the message has genuinely expired. A regression test requires both the capped animation delta and the real elapsed timer delta. This is a targeted fix for the exact slow title-screen path in the supplied device log.
+
+Build #115 is the current native package attempt. The triple-texture GXM presenter, DMA upload, idle-menu skip, real-time status timer, and branding changes are all included. Do not claim a normal gameplay FPS until the built VPK has been installed and measured on the Vita.
