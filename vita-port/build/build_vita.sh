@@ -176,6 +176,28 @@ for function_name in (
     return_type = "void" if function_name == "VITA_GXM_UnlockTexture" else "int"
     rs = patch_gxm_texture_function(rs, function_name, return_type)
 
+# A streaming texture can still be sampled by the previous GXM scene when
+# the next frame begins. Wait before exposing its backing memory to the DMA
+# writer, not only when the texture is a render target.
+lock_anchor = """    VITA_GXM_RenderData *data = (VITA_GXM_RenderData *)renderer->driverdata;
+    VITA_GXM_TextureData *vita_texture = (VITA_GXM_TextureData *)texture->driverdata;
+
+    *pixels =
+"""
+lock_replacement = """    VITA_GXM_RenderData *data = (VITA_GXM_RenderData *)renderer->driverdata;
+    VITA_GXM_TextureData *vita_texture = (VITA_GXM_TextureData *)texture->driverdata;
+
+    if (vita_texture->tex->gxm_rendertarget ||
+            texture->access == SDL_TEXTUREACCESS_STREAMING) {
+        sceGxmFinish(data->gxm_context);
+    }
+
+    *pixels =
+"""
+if lock_anchor not in rs:
+    raise SystemExit("Could not locate SDL2 GXM texture-lock synchronization point")
+rs = rs.replace(lock_anchor, lock_replacement, 1)
+
 destroy_anchor = """    texture->driverdata = NULL;
 }
 
@@ -739,8 +761,8 @@ clock_replacement = """    /* ArcadeBlock performance floors. Preserve higher us
     if (scePowerGetGpuClockFrequency() < 222) {
         scePowerSetGpuClockFrequency(222);
     }
-    if (scePowerGetBusClockFrequency() < 166) {
-        scePowerSetBusClockFrequency(166);
+    if (scePowerGetBusClockFrequency() < 222) {
+        scePowerSetBusClockFrequency(222);
     }
     if (scePowerGetGpuXbarClockFrequency() < 166) {
         scePowerSetGpuXbarClockFrequency(166);
