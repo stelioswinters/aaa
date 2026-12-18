@@ -732,10 +732,13 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
         target_index = self.present_next_index
         scene_context = self.present_scene_contexts[target_index]
         if scene_context != NULL:
-            # Do not overwrite a texture still being sampled by GXM. Other
-            # texture slots remain in flight so CPU upload overlaps GPU work.
+            # SDL uses one GXM context for this renderer. Finishing that
+            # context retires every queued scene, not only the target slot.
+            # Clear every slot marker so we do not redundantly fence again
+            # on each of the next two texture rotations.
             vita_gxm_finish_scene(scene_context)
-            self.present_scene_contexts[target_index] = NULL
+            for i in range(3):
+                self.present_scene_contexts[i] = NULL
         self.present_texture = self.present_textures[target_index]
 
         if dest is not None:
