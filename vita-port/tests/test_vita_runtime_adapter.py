@@ -156,18 +156,27 @@ def load_adapter():
     captured = {}
     original_run_path = runpy.run_path
     old_avoid_gl = os.environ.get("PYGAME_SDL2_AVOID_GL")
+    old_render_driver = os.environ.get("SDL_RENDER_DRIVER")
+    old_framebuffer_accel = os.environ.get("SDL_FRAMEBUFFER_ACCELERATION")
     runpy.run_path = lambda path, **kwargs: captured.update(path=path, kwargs=kwargs)
     try:
         namespace = {"__name__": "__main__"}
         exec(compile(RUNTIME.read_text(encoding="utf-8"), str(RUNTIME), "exec"), namespace)
         avoid_gl = os.environ.get("PYGAME_SDL2_AVOID_GL")
+        render_driver = os.environ.get("SDL_RENDER_DRIVER")
+        framebuffer_accel = os.environ.get("SDL_FRAMEBUFFER_ACCELERATION")
     finally:
         runpy.run_path = original_run_path
-        if old_avoid_gl is None:
-            os.environ.pop("PYGAME_SDL2_AVOID_GL", None)
-        else:
-            os.environ["PYGAME_SDL2_AVOID_GL"] = old_avoid_gl
-    return namespace, pg, controller, captured, avoid_gl
+        for key, old_value in (
+            ("PYGAME_SDL2_AVOID_GL", old_avoid_gl),
+            ("SDL_RENDER_DRIVER", old_render_driver),
+            ("SDL_FRAMEBUFFER_ACCELERATION", old_framebuffer_accel),
+        ):
+            if old_value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old_value
+    return namespace, pg, controller, captured, avoid_gl, render_driver, framebuffer_accel
 
 
 def assert_event_list(events, expected):
@@ -176,8 +185,10 @@ def assert_event_list(events, expected):
 
 
 def main():
-    ns, pg, controller, captured, avoid_gl = load_adapter()
+    ns, pg, controller, captured, avoid_gl, render_driver, framebuffer_accel = load_adapter()
     assert avoid_gl == "1", avoid_gl
+    assert render_driver == "VITA gxm", render_driver
+    assert framebuffer_accel == "1", framebuffer_accel
     assert captured["path"] == "ux0:app/ABLK00001/ArcadeBlock_1.9.15.py"
     assert captured["kwargs"] == {"run_name": "__main__"}
     assert callable(ns["_show_boot_error"])
