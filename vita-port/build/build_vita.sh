@@ -354,6 +354,20 @@ if init_anchor not in ds:
     raise SystemExit("Could not locate pygame_sdl2 Window initialization")
 ds = ds.replace(init_anchor, init_replacement, 1)
 
+window_surface_anchor = """            self.window_surface = SDL_GetWindowSurface(self.window)
+
+            # If the surface is 32-bit, we can use it directly. Otherwise,
+"""
+window_surface_replacement = """            self.window_surface = SDL_GetWindowSurface(self.window)
+            if self.window_surface == NULL:
+                raise error()
+
+            # If the surface is 32-bit, we can use it directly. Otherwise,
+"""
+if window_surface_anchor not in ds:
+    raise SystemExit("Could not locate pygame_sdl2 SDL_GetWindowSurface call")
+ds = ds.replace(window_surface_anchor, window_surface_replacement, 1)
+
 surface_anchor = """            self.create_surface()
 
         except:
