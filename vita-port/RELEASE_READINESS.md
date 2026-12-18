@@ -102,4 +102,7 @@ Build #115 includes this correction together with the DMA presenter, triple GXM 
 
 Status messages no longer force a continuous full-screen redraw. The launcher counts their duration using real elapsed time, keeps the currently displayed framebuffer visible, and redraws once to remove a message after it expires. Animation time remains separately capped for stable movement. The new regression test covers this behavior.
 
-Build #117 is the current automated package attempt. It contains the complete rendering/branding changes and must pass native build, archive, and checksum checks. Physical PS Vita validation remains the only way to certify the actual frame rate.
+Build #118 is the current automated package attempt. It contains the complete rendering/branding changes and must pass native build, archive, and checksum checks. Physical PS Vita validation remains the only way to certify the actual frame rate.
+
+
+Build #117 was superseded to remove one stale assertion in the status-banner regression test. The timer and renderer implementation did not change. Build #118 is the current CI candidate.
