@@ -2200,8 +2200,6 @@ class ArcadeBlockApp:
 
     def _status_line(self, dt=1 / FPS):
         if self.status_message and self.status_timer > 0:
-            timer_dt = max(0.0, float(getattr(self, "real_frame_dt", dt)))
-            self.status_timer = max(0.0, self.status_timer - timer_dt)
             self._text(self.status_message, self.fonts["tiny"], PALETTE["muted"],
                        (WIDTH // 2, HEIGHT - 18), center=True, shadow=False)
 
@@ -3091,6 +3089,15 @@ class ArcadeBlockApp:
             dt = min(0.05, real_dt)
             self.frame_dt = dt
             self.real_frame_dt = real_dt
+
+            # Status banners are static text. Count them down in real time
+            # without forcing a full framebuffer redraw while they remain
+            # visible. Once one expires, draw once to remove it from screen.
+            status_expired = False
+            if self.status_message and self.status_timer > 0:
+                self.status_timer = max(0.0, self.status_timer - real_dt)
+                status_expired = self.status_timer <= 0
+
             event_started = time.perf_counter()
             events = self.pg.event.get()
             for event in events:
@@ -3102,7 +3109,7 @@ class ArcadeBlockApp:
             # texture-lock, cache-flush, DMA and GXM work while idle.
             if (sys.platform == "vita" and has_presented
                     and self.page in static_pages and not events
-                    and self.status_timer <= 0):
+                    and not status_expired):
                 continue
 
             draw_started = time.perf_counter()
