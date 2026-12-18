@@ -298,6 +298,26 @@ cs = cs.replace(
     "  swresample \n  mp3lame\n  mpg123\n  avutil \n",
     1,
 )
+# vita-elf-create appends SCE module/import metadata to the first
+# PT_LOAD segment. The default GNU ld script can place the next segment so
+# close to the code segment that the metadata no longer fits. Reserve the
+# documented 8 KiB gap after .eh_frame without adding file-backed payload.
+linker_script = Path("renpy-vita/vita-sce-room.ld")
+linker_script.write_text(
+    "/* Reserve room for Vita SCE metadata after the executable code segment. */\n"
+    "SECTIONS\n"
+    "{\n"
+    "    . += 0x2000;\n"
+    "} INSERT AFTER .eh_frame;\n"
+)
+link_flags = (
+    'set_property(TARGET "${ELF}" APPEND_STRING PROPERTY LINK_FLAGS '
+    '" -Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/vita-sce-room.ld")\n'
+)
+insert_before = 'vita_create_self("${SELF}"\n'
+if insert_before not in cs:
+    raise SystemExit("Could not locate vita_create_self in Vita CMake file")
+cs = cs.replace(insert_before, link_flags + "\n" + insert_before, 1)
 cmake.write_text(cs)
 
 # Avoid noisy distutils 'no commands supplied' messages. --name executes the
