@@ -162,4 +162,19 @@ The native presenter now allocates three streaming textures and rotates uploads 
 
 The existing DMA path, source cache writeback, safe source and texture lock release, and CPU-upload fallback are retained. The idle launcher now leaves its last submitted framebuffer on display without any repeated GXM presents. It always performs the first full draw before it can enter the idle-skip path.
 
-The triple-texture and scene-capture changes are guarded by `test_vita_triple_buffer_patch.py`. The first idle frame, zero-render static-menu polling, shared 4x4 LiveArea/bubble logo, and taller wordmark are covered by `test_vita_render_optimizations.py`. Build #109 is the current native build attempt. This is a pipeline optimization, not an on-device FPS claim. Active gameplay performance still requires measuring a real cartridge on the Vita.
+The triple-texture and scene-capture changes are guarded by `test_vita_triple_buffer_patch.py`. The first idle frame, zero-render static-menu polling, shared 4x4 LiveArea/bubble logo, and taller wordmark are covered by `test_vita_render_optimizations.py`. Build #112 is the current native build attempt. This is a pipeline optimization, not an on-device FPS claim. Active gameplay performance still requires measuring a real cartridge on the Vita.
+
+
+## December 18, 2026: final performance and release cleanup candidate
+
+Build #112 contains the corrected Cython scene-hook quoting and a new regression test that compiles the embedded build-patch Python before native compilation. The previous Build #109 reached source QA successfully but stopped before compilation because the Cython C snippet prematurely terminated its Python string. That quoting has been fixed on the current branch.
+
+The full regression sequence passed in Build #109 before the script-level failure: presenter lock balance, GXM triple-buffer checks, LiveArea assets, NumPy/runtime/storage tests, all fourteen game-source QA, and deterministic stress tests. Build #112 is the first native build attempt after the embedded-script parser test was added.
+
+Performance changes carried into Build #112:
+- DMA upload remains the primary path for aligned 32-bit surfaces, with an SDL CPU-upload fallback for unsupported layouts.
+- Three GXM streaming textures rotate across frames. The GXM context is captured at EndScene and fenced before the ring is reused.
+- Static launcher pages draw once, then skip all rendering while idle. Input polling continues.
+- The title logo and home-screen/LiveArea block mark share the new consistent branding.
+
+No hardware FPS figure is claimed. The supplied device log measured approximately 0.9 to 1.1 FPS and 889 to 970 ms in the combined title draw/present path on Build #91. Build #112 must first build successfully, then its actual frame timing must be measured on the Vita before normal gameplay FPS can be declared achieved.
