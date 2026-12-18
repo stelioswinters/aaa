@@ -199,3 +199,17 @@ Build #118 is the current automated native build attempt. It includes the static
 
 
 The Build #117 attempt was superseded after its new regression test retained one stale assertion from the previous status-timer condition. The implementation was unchanged; the assertion now checks the new one-time status-expiry redraw condition. Build #118 is the current native attempt.
+
+
+## December 18, 2026: Build #118 completed
+
+- GitHub Actions run: `50263390491`, successful.
+- Build commit: `85f61f10baf251a92e2e47399169f4249c48c80b`.
+- Artifact ID: `17212569313`.
+- VPK size: 24,255,917 bytes.
+- VPK SHA-256: `4c976a205536df935e32353851846abd8a7d06d86a21c5c5f64c215fbb3414b4`.
+- Artifact ZIP integrity passed. VPK ZIP integrity passed. The embedded game archive contains and validates all 14 game source files. The checksum sidecar matches an independent calculation.
+- Build #118 includes the DMA presenter, three rotating GXM textures with completion tracking, zero-render idle menus, real-time status expiry with a one-time removal redraw, the updated taller wordmark, and matching uniform 4x4 bubble/LiveArea logo.
+- The CI run passed the rendering, presenter lock-balance, triple-buffer, runtime/storage, all 14 game-source, and deterministic stress regressions.
+
+Build #118 is the latest automated install candidate. It has not been tested on physical Vita hardware. The previous 0-1 FPS report was measured on the title screen before the real-time status timer and no-render idle changes. The next acceptance test is to install Build #118, leave the title untouched for several seconds, navigate the selector, launch a game, play for at least one minute, and then inspect `ux0:data/ArcadeBlock/boot.log` for `[VITA PERF GAME]` and `[VITA PERF PRESENT]` measurements. Do not mark normal gameplay FPS as hardware-confirmed until this is done.
