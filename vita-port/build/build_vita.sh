@@ -318,6 +318,16 @@ insert_before = 'vita_create_self("${SELF}"\n'
 if insert_before not in cs:
     raise SystemExit("Could not locate vita_create_self in Vita CMake file")
 cs = cs.replace(insert_before, link_flags + "\n" + insert_before, 1)
+# Add Vita user-mode DMA and cache-maintenance imports for the GXM upload.
+if "SceKernelDmacMgr_stub" not in cs:
+    power_anchor = "  ScePower_stub\n"
+    if power_anchor not in cs:
+        raise SystemExit("Could not locate ScePower_stub in Vita link libraries")
+    cs = cs.replace(
+        power_anchor,
+        power_anchor + "  SceKernelDmacMgr_stub\n  SceCompat_stub\n",
+        1,
+    )
 cmake.write_text(cs)
 
 # Avoid noisy distutils 'no commands supplied' messages. --name executes the
@@ -357,6 +367,20 @@ display_pxd.write_text(ds.replace(window_anchor, window_replacement, 1))
 
 display = Path("pygame_sdl2/src/pygame_sdl2/display.pyx")
 ds = display.read_text()
+imports_anchor = """from libc.stdlib cimport calloc, free
+from pygame_sdl2.locals import SRCALPHA, GL_SWAP_CONTROL
+"""
+imports_replacement = imports_anchor + """
+cdef extern from "psp2/kernel/dmac.h":
+    int sceDmacMemcpy(void *dst, const void *src, unsigned int size)
+
+cdef extern from "psp2/compat.h":
+    int sceCompatCache(int mode, void *addr, unsigned int size)
+"""
+if "sceDmacMemcpy" not in ds:
+    if imports_anchor not in ds:
+        raise SystemExit("Could not locate pygame_sdl2 display imports for Vita DMA")
+    ds = ds.replace(imports_anchor, imports_replacement, 1)
 init_anchor = """        self.create_flags = flags
 
         # If we do not get the AVOID_GL hint, we always create a GL-compatible
@@ -436,6 +460,12 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
         cdef int width
         cdef int height
         cdef int result
+        cdef int texture_pitch
+        cdef int cache_result
+        cdef int dma_result
+        cdef unsigned int upload_size
+        cdef void *upload_pixels
+        cdef bint uploaded
         cdef Uint8 red
         cdef Uint8 green
         cdef Uint8 blue
@@ -493,9 +523,31 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
         if SDL_LockSurface(source.surface):
             raise error()
         try:
-            result = SDL_UpdateTexture(
-                self.present_texture, NULL,
-                source.surface.pixels, source.surface.pitch)
+            uploaded = False
+            upload_size = <unsigned int>(source.surface.pitch * height)
+
+            # Vita CDRAM is uncached. Flush the cached Pygame source surface,
+            # then let the DMA engine transfer it into the GXM streaming
+            # texture. Keep SDL's CPU uploader as a safe fallback.
+            if (upload_size >= 16384 and
+                    source.surface.pitch == width * source.surface.format.BytesPerPixel):
+                if SDL_LockTexture(
+                        self.present_texture, NULL, &upload_pixels, &texture_pitch) == 0:
+                    if texture_pitch == source.surface.pitch:
+                        cache_result = sceCompatCache(
+                            2, source.surface.pixels, upload_size)
+                        if cache_result == 0:
+                            dma_result = sceDmacMemcpy(
+                                upload_pixels, source.surface.pixels, upload_size)
+                            uploaded = (dma_result == 0)
+                    SDL_UnlockTexture(self.present_texture)
+
+            if not uploaded:
+                result = SDL_UpdateTexture(
+                    self.present_texture, NULL,
+                    source.surface.pixels, source.surface.pitch)
+            else:
+                result = 0
         finally:
             SDL_UnlockSurface(source.surface)
         if result:
@@ -601,6 +653,33 @@ ed = '        {"pygame_sdl2.font", PyInit_pygame_sdl2_font},\n        {"pygame_s
 if '"pygame_sdl2.mixer_music"' not in s:
     if ea not in s: raise SystemExit("Pygame module table not found")
     s = s.replace(ea, ea + ed, 1)
+
+# Raise the memory bus with the existing high-performance CPU/GPU clocks so
+# large DMA texture uploads do not run against a reduced bus configuration.
+clock_anchor = """    /* Ren'Py is a bit CPU heavy. Increase CPU clocks */
+    scePowerSetArmClockFrequency(444);
+"""
+clock_replacement = """    /* ArcadeBlock performance profile: keep the upstream 444/222 CPU/GPU
+       clocks and raise BUS/XBAR for large streaming texture uploads. */
+    scePowerSetArmClockFrequency(444);
+    scePowerSetGpuClockFrequency(222);
+    scePowerSetBusClockFrequency(166);
+    scePowerSetGpuXbarClockFrequency(166);
+    {
+        char value[16];
+        snprintf(value, sizeof(value), "%d", scePowerGetArmClockFrequency());
+        SDL_setenv("ARCADEBLOCK_VITA_CPU_MHZ", value, 1);
+        snprintf(value, sizeof(value), "%d", scePowerGetGpuClockFrequency());
+        SDL_setenv("ARCADEBLOCK_VITA_GPU_MHZ", value, 1);
+        snprintf(value, sizeof(value), "%d", scePowerGetBusClockFrequency());
+        SDL_setenv("ARCADEBLOCK_VITA_BUS_MHZ", value, 1);
+        snprintf(value, sizeof(value), "%d", scePowerGetGpuXbarClockFrequency());
+        SDL_setenv("ARCADEBLOCK_VITA_XBAR_MHZ", value, 1);
+    }
+"""
+if clock_anchor not in s:
+    raise SystemExit("Could not locate pinned Ren'Py power-clock block")
+s = s.replace(clock_anchor, clock_replacement, 1)
 main.write_text(s)
 
 script = Path("renpy-vita/all_in_one.bash")
