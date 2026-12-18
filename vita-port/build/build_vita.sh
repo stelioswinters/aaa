@@ -311,6 +311,212 @@ rs = rs.replace("RENPY_DEPS_INSTALL=$VITASDK/arm-vita-eabi RENPY_STATIC=1 python
 rs = rs.replace("rm tinyfiledialogs.c _renpytfd.c sdl2.c pygame_sdl2.mixer.c pygame_sdl2.font.c pygame_sdl2.mixer_music.c",
                 "rm -f tinyfiledialogs.c _renpytfd.c sdl2.c pygame_sdl2.mixer.c pygame_sdl2.font.c pygame_sdl2.mixer_music.c", 1)
 runner.write_text(rs)
+
+# pygame_sdl2 normally copies each software frame to the SDL window surface
+# and asks SDL to update that surface. Use the already-created Vita GXM
+# renderer directly instead: upload the original Pygame surface once as a
+# streaming texture and let GXM scale it into the physical 960x544 viewport.
+display_pxd = Path("pygame_sdl2/src/pygame_sdl2/display.pxd")
+ds = display_pxd.read_text()
+window_anchor = """    cdef SDL_Window *window
+    cdef SDL_Surface *window_surface
+    cdef public Surface surface
+"""
+window_replacement = """    cdef SDL_Window *window
+    cdef SDL_Surface *window_surface
+    cdef public Surface surface
+    cdef SDL_Renderer *present_renderer
+    cdef SDL_Texture *present_texture
+    cdef int present_texture_w
+    cdef int present_texture_h
+    cdef Uint32 present_texture_format
+"""
+if window_anchor not in ds:
+    raise SystemExit("Could not locate pygame_sdl2 Window fields")
+display_pxd.write_text(ds.replace(window_anchor, window_replacement, 1))
+
+display = Path("pygame_sdl2/src/pygame_sdl2/display.pyx")
+ds = display.read_text()
+init_anchor = """        self.create_flags = flags
+
+        # If we do not get the AVOID_GL hint, we always create a GL-compatible
+"""
+init_replacement = """        self.create_flags = flags
+        self.present_renderer = NULL
+        self.present_texture = NULL
+        self.present_texture_w = 0
+        self.present_texture_h = 0
+        self.present_texture_format = SDL_PIXELFORMAT_UNKNOWN
+
+        # If we do not get the AVOID_GL hint, we always create a GL-compatible
+"""
+if init_anchor not in ds:
+    raise SystemExit("Could not locate pygame_sdl2 Window initialization")
+ds = ds.replace(init_anchor, init_replacement, 1)
+
+surface_anchor = """            self.create_surface()
+
+        except:
+"""
+surface_replacement = """            self.create_surface()
+            if self.gl_context == NULL:
+                self.present_renderer = SDL_GetRenderer(self.window)
+
+        except:
+"""
+if surface_anchor not in ds:
+    raise SystemExit("Could not locate pygame_sdl2 window surface creation")
+ds = ds.replace(surface_anchor, surface_replacement, 1)
+
+destroy_anchor = """        if self.gl_context != NULL:
+            SDL_GL_DeleteContext(self.gl_context)
+
+        if self.surface:
+"""
+destroy_replacement = """        if self.present_texture != NULL:
+            SDL_DestroyTexture(self.present_texture)
+            self.present_texture = NULL
+
+        if self.gl_context != NULL:
+            SDL_GL_DeleteContext(self.gl_context)
+
+        if self.surface:
+"""
+if destroy_anchor not in ds:
+    raise SystemExit("Could not locate pygame_sdl2 Window.destroy")
+ds = ds.replace(destroy_anchor, destroy_replacement, 1)
+
+method_anchor = """    def get_surface(self):
+        return self.surface
+"""
+method_replacement = """    def present_surface(self, Surface source, dest=None, clear_color=(0, 0, 0)):
+        """Present a Pygame surface through the native SDL renderer.
+
+        On Vita this uses the GXM renderer created by SDL's accelerated
+        window-surface path. The source remains in normal Pygame memory;
+        GXM handles the final scaling and display copy.
+        """
+        cdef SDL_Rect dstrect
+        cdef SDL_Rect *dst_ptr = NULL
+        cdef Uint32 pixel_format
+        cdef int width
+        cdef int height
+        cdef int result
+        cdef Uint8 red
+        cdef Uint8 green
+        cdef Uint8 blue
+        cdef Uint8 alpha
+
+        if self.gl_context != NULL:
+            return False
+
+        if self.present_renderer == NULL:
+            self.present_renderer = SDL_GetRenderer(self.window)
+        if self.present_renderer == NULL:
+            return False
+
+        width = source.surface.w
+        height = source.surface.h
+        if width <= 0 or height <= 0:
+            return False
+        pixel_format = source.surface.format.format
+
+        if (self.present_texture == NULL or
+                self.present_texture_w != width or
+                self.present_texture_h != height or
+                self.present_texture_format != pixel_format):
+            if self.present_texture != NULL:
+                SDL_DestroyTexture(self.present_texture)
+                self.present_texture = NULL
+            self.present_texture = SDL_CreateTexture(
+                self.present_renderer, pixel_format,
+                SDL_TEXTUREACCESS_STREAMING, width, height)
+            if self.present_texture == NULL:
+                raise error()
+            if SDL_SetTextureBlendMode(self.present_texture, SDL_BLENDMODE_NONE):
+                raise error()
+            self.present_texture_w = width
+            self.present_texture_h = height
+            self.present_texture_format = pixel_format
+
+        if dest is not None:
+            dstrect.x = int(dest[0])
+            dstrect.y = int(dest[1])
+            dstrect.w = int(dest[2])
+            dstrect.h = int(dest[3])
+            dst_ptr = &dstrect
+
+        red = int(clear_color[0]) if len(clear_color) > 0 else 0
+        green = int(clear_color[1]) if len(clear_color) > 1 else 0
+        blue = int(clear_color[2]) if len(clear_color) > 2 else 0
+        alpha = int(clear_color[3]) if len(clear_color) > 3 else 255
+
+        if SDL_SetRenderDrawColor(self.present_renderer, red, green, blue, alpha):
+            raise error()
+        if SDL_RenderClear(self.present_renderer):
+            raise error()
+
+        if SDL_LockSurface(source.surface):
+            raise error()
+        try:
+            result = SDL_UpdateTexture(
+                self.present_texture, NULL,
+                source.surface.pixels, source.surface.pitch)
+        finally:
+            SDL_UnlockSurface(source.surface)
+        if result:
+            raise error()
+
+        if SDL_RenderCopy(self.present_renderer, self.present_texture, NULL, dst_ptr):
+            raise error()
+        SDL_RenderPresent(self.present_renderer)
+        return True
+
+    def get_surface(self):
+        return self.surface
+"""
+if method_anchor not in ds:
+    raise SystemExit("Could not locate pygame_sdl2 Window.get_surface")
+ds = ds.replace(method_anchor, method_replacement, 1)
+
+module_anchor = """def get_surface():
+    if main_window is None:
+        return None
+
+    return main_window.get_surface()
+"""
+module_replacement = """def get_surface():
+    if main_window is None:
+        return None
+
+    return main_window.get_surface()
+
+
+def present_surface(Surface source, dest=None, clear_color=(0, 0, 0)):
+    if main_window is None:
+        return False
+    return main_window.present_surface(source, dest, clear_color)
+
+
+def get_renderer_name():
+    cdef SDL_Renderer *renderer
+    cdef SDL_RendererInfo info
+
+    if main_window is None:
+        return None
+    renderer = SDL_GetRenderer(main_window.window)
+    if renderer == NULL:
+        return None
+    if SDL_GetRendererInfo(renderer, &info):
+        return None
+    if info.name == NULL:
+        return None
+    return (<bytes>info.name).decode("utf-8", "replace")
+"""
+if module_anchor not in ds:
+    raise SystemExit("Could not locate pygame_sdl2 display.get_surface function")
+ds = ds.replace(module_anchor, module_replacement, 1)
+display.write_text(ds)
 PY
 
 cp "$ROOT/vita-port/runtime/sndarray.py" pygame_sdl2/src/pygame_sdl2/sndarray.py
