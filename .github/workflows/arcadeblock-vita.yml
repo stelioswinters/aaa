@@ -59,7 +59,7 @@ jobs:
           build = Path("vita-port/build/build_vita.sh").read_text()
           source = Path("vita-port/source/ArcadeBlock_1.9.15.py").read_text()
           required_build_markers = (
-              'renderer.write_text(rs)\\nPY\\n\\nSDL_BUILD=',
+              'renderer.write_text(rs)\nPY\n\nSDL_BUILD=',
               'texture->access == SDL_TEXTUREACCESS_STREAMING',
               'sceGxmFinish(data->gxm_context)',
               'upload_size >= 65536',
