@@ -1910,6 +1910,14 @@ class ArcadeBlockApp:
         dw, dh, ox, oy = self._game_viewport(surface.get_size())
         if self.game_scaled_surface is None or self.game_scaled_surface.get_size() != (dw, dh):
             self.game_scaled_surface = pg.Surface((dw, dh)).convert()
+        # Upload the original game surface once and let the Vita GXM GPU
+        # scale it to the physical display. This avoids software scaling,
+        # an additional full-frame blit, and drawing into CDRAM.
+        accelerated_present = getattr(pg.display, "present_surface", None)
+        if callable(accelerated_present) and not self.game_guide_visible:
+            if accelerated_present(surface, (ox, oy, dw, dh), PALETTE["bg"]):
+                return
+
         if surface.get_size() == (dw, dh):
             self.game_scaled_surface = surface
         else:
@@ -3015,24 +3023,47 @@ class ArcadeBlockApp:
         if self.quit_confirm:
             self._draw_quit_confirm()
         dw, dh, ox, oy = self.viewport
+        accelerated_present = getattr(self.pg.display, "present_surface", None)
+        if callable(accelerated_present):
+            if accelerated_present(self.screen, (ox, oy, dw, dh), PALETTE["bg"]):
+                return
         self.window.fill(PALETTE["bg"])
         if (dw, dh) == (WIDTH, HEIGHT) and (ox, oy) == (0, 0):
             self.window.blit(self.screen, (0, 0))
-        elif dw < WIDTH or dh < HEIGHT:
-            self.pg.transform.scale(self.screen, (dw, dh), self.scaled_surface)
-            self.window.blit(self.scaled_surface, (ox, oy))
         else:
             self.pg.transform.scale(self.screen, (dw, dh), self.scaled_surface)
             self.window.blit(self.scaled_surface, (ox, oy))
         self.pg.display.flip()
 
     def run(self):
+        perf_started = time.perf_counter()
+        perf_frames = 0
+        perf_draw_ms = 0.0
+        perf_event_ms = 0.0
         while self.running:
             dt = min(0.05, self.clock.tick(FPS) / 1000.0)
             self.frame_dt = dt
+            event_started = time.perf_counter()
             for event in self.pg.event.get():
                 self._handle_event(event)
+            draw_started = time.perf_counter()
             self.draw(dt)
+            frame_finished = time.perf_counter()
+            perf_event_ms += (draw_started - event_started) * 1000.0
+            perf_draw_ms += (frame_finished - draw_started) * 1000.0
+            perf_frames += 1
+            if sys.platform == "vita" and frame_finished - perf_started >= 5.0:
+                elapsed = max(0.001, frame_finished - perf_started)
+                print(
+                    "[VITA PERF] fps={:.1f} event_ms={:.1f} draw_present_ms={:.1f} page={}".format(
+                        perf_frames / elapsed,
+                        perf_event_ms / max(1, perf_frames),
+                        perf_draw_ms / max(1, perf_frames),
+                        self.page))
+                perf_started = frame_finished
+                perf_frames = 0
+                perf_event_ms = 0.0
+                perf_draw_ms = 0.0
         self.save_settings()
         try:
             if self.music_channel:
