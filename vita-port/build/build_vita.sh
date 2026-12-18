@@ -106,52 +106,27 @@ disabled = """    /*
         device->DestroyWindowFramebuffer = VITA_DestroyWindowFramebuffer;
     */
 """
-enabled = """    /* ArcadeBlock uses pygame_sdl2 software display surfaces. Retain the
-       Vita framebuffer fallback while leaving the native GXM renderer enabled. */
-    device->CreateWindowFramebuffer = VITA_CreateWindowFramebuffer;
-    device->UpdateWindowFramebuffer = VITA_UpdateWindowFramebuffer;
-    device->DestroyWindowFramebuffer = VITA_DestroyWindowFramebuffer;
-"""
 if disabled not in source:
-    raise SystemExit("Pinned SDL Vita framebuffer callback block changed")
-video.write_text(source.replace(disabled, enabled, 1))
+    raise SystemExit("Pinned SDL Vita framebuffer block changed; refusing a slow direct CDRAM path")
 
-framebuffer = root / "src/video/vita/SDL_vitaframebuffer.c"
-source = framebuffer.read_text()
-old_alloc = """    if (sceKernelGetMemBlockBase(*uid, &mem) < 0) {
-        return NULL;
-    }
+# SDL's generic SDL_GetWindowSurface path can expose a hardware-backed
+# SDL_CreateWindowTexture. Force the native Vita GXM renderer for ArcadeBlock,
+# and keep the upstream direct CDRAM framebuffer callbacks disabled.
+core = root / "src/video/SDL_video.c"
+source = core.read_text()
+old = """            if (SDL_CreateWindowTexture(_this, window, &format, &pixels, &pitch) < 0) {
+                /* !!! FIXME: if this failed halfway (made renderer, failed to make texture, etc),
 """
-new_alloc = """    if (sceKernelGetMemBlockBase(*uid, &mem) < 0) {
-        sceKernelFreeMemBlock(*uid);
-        *uid = -1;
-        return NULL;
-    }
+new = """            if (SDL_CreateWindowTexture(_this, window, &format, &pixels, &pitch) < 0) {
+#if defined(SDL_VIDEO_DRIVER_VITA)
+                SDL_LogError(SDL_LOG_CATEGORY_VIDEO,
+                             "Vita GXM window-texture creation failed: %s", SDL_GetError());
+#endif
+                /* !!! FIXME: if this failed halfway (made renderer, failed to make texture, etc),
 """
-if old_alloc not in source:
-    raise SystemExit("Pinned SDL Vita GPU allocation block changed")
-source = source.replace(old_alloc, new_alloc, 1)
-old_buffer = """    data->buffer = vita_gpu_alloc(
-        SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
-        4 * SCREEN_W * SCREEN_H,
-        &data->buffer_uid);
-
-    // SDL_memset the buffer to black
-"""
-new_buffer = """    data->buffer_uid = -1;
-    data->buffer = vita_gpu_alloc(
-        SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
-        4 * SCREEN_W * SCREEN_H,
-        &data->buffer_uid);
-    if (!data->buffer) {
-        return SDL_SetError("Unable to allocate Vita software framebuffer");
-    }
-
-    // SDL_memset the buffer to black
-"""
-if old_buffer not in source:
-    raise SystemExit("Pinned SDL Vita framebuffer allocation call changed")
-framebuffer.write_text(source.replace(old_buffer, new_buffer, 1))
+if old not in source:
+    raise SystemExit("Pinned SDL window-texture failure block changed")
+core.write_text(source.replace(old, new, 1))
 PY
 
 SDL_BUILD="$SDL_SRC/build"
