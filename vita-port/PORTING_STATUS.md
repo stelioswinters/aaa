@@ -152,3 +152,14 @@ The Vita launcher now keeps static title, selector, settings, and help pages res
 The title wordmark uses a taller DejaVu Sans bold face with a consistent cyan/white treatment. The home-screen bubble icon and LiveArea images now share one uniform 4x4 arrangement of same-sized colored blocks. The build regression test generates and checks all four image assets and validates the idle-render behavior.
 
 This is a menu-side rendering optimization and brand consistency pass. It is not a claim that the 0-1 FPS issue is fixed inside active cartridges. Build #99 must pass CI and physical device testing is still required.
+
+
+## December 18, 2026: Rotate GXM upload textures to overlap CPU and GPU work
+
+The 0-1 FPS report and single saturated CPU core show that work is concentrated on the main rendering path. The earlier presenter reused one GXM streaming texture every frame. That makes every CPU/DMA upload target the same allocation that the GPU may still be sampling.
+
+The native presenter now allocates three streaming textures and rotates uploads between them. The build wraps SDL's `sceGxmEndScene` call to capture the GXM context that submitted the display scene. Before a texture slot is reused, the presenter calls `sceGxmFinish` on the recorded renderer context. Since the window renderer uses one GXM context, a finish retires all its submitted scenes; the code therefore clears all three slot markers after that fence. The other texture slots can remain in flight between fences, allowing CPU upload and GPU rendering to overlap.
+
+The existing DMA path, source cache writeback, safe source and texture lock release, and CPU-upload fallback are retained. The idle launcher still replays its last uploaded texture without redrawing or uploading the software surface. Its first-frame fallback now performs a full draw when no cached texture exists.
+
+The triple-texture and scene-capture changes are guarded by `test_vita_triple_buffer_patch.py`. The first idle frame, static-page cached redraw, shared 4x4 LiveArea/bubble logo, and taller wordmark are covered by `test_vita_render_optimizations.py`. Build #106 is the current native build attempt. This is a pipeline optimization, not an on-device FPS claim. Active gameplay performance still requires measuring a real cartridge on the Vita.
