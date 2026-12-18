@@ -71,7 +71,7 @@ The previous VPK included a local GXM change that waited for the whole GPU conte
 
 The latest code candidate adds cached GXM re-presentation for idle launcher pages, avoiding repeated software redraw and full-frame DMA uploads while keeping a 30 Hz present loop. It also uses a taller consistent wordmark and one shared 4x4 tile mark for the Vita bubble and LiveArea images. A new regression test covers these changes.
 
-The device report still indicates a one-core bottleneck at 0-1 FPS after Build #91. The new changes specifically reduce idle menu work. Active cartridge performance is not yet resolved by this pass and must be measured separately using the existing per-stage presenter and game timing logs. Build #99 is the next automated package candidate; do not mark it as hardware-validated before Vita testing.
+The device report still indicates a one-core bottleneck at 0-1 FPS after Build #91. The new changes specifically reduce idle menu work. Active cartridge performance is not yet resolved by this pass and must be measured separately using the existing per-stage presenter and game timing logs. The latest native package candidate must pass automated checks and physical Vita testing before it can be marked hardware-validated.
 
 
 ## December 18, 2026: triple-texture GXM presenter candidate
