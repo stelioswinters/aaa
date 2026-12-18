@@ -3100,8 +3100,8 @@ class ArcadeBlockApp:
                 cached_present = getattr(self.pg.display, "present_cached", None)
                 if callable(cached_present):
                     dw, dh, ox, oy = self.viewport
-                    cached_present((ox, oy, dw, dh), PALETTE["bg"])
-                    continue
+                    if cached_present((ox, oy, dw, dh), PALETTE["bg"]):
+                        continue
 
             draw_started = time.perf_counter()
             self.draw(dt)
