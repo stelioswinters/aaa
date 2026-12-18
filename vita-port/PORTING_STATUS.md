@@ -93,3 +93,12 @@ GitHub Actions run #60 completed successfully from source commit `856fcf2df747c0
 The native build downloaded and checksum-verified SDL 2.32.8, compiled the patched Vita video and framebuffer sources, linked and installed the rebuilt `libSDL2.a`, built the Ren'Py Vita executable, created the Vita SELF `eboot.bin`, and passed final VPK integrity and required-file checks. The resulting build artifact is the first package in this line to include both the no-OpenGL software-window path and the rebuilt SDL software-framebuffer support.
 
 This verifies the native build and package, not physical hardware behavior. The user still needs one device launch confirmation before the hardware acceptance checklist can be marked complete.
+
+
+## December 18, 2026: Vita 0–1 FPS rendering correction
+
+The first bootable package used the SDL2 Vita direct window-framebuffer callbacks. Upstream SDL's Vita video source explicitly leaves these disabled due to high-framerate problems. The direct path exposes a CDRAM display buffer as the Pygame drawing surface, which is a poor match for ArcadeBlock's CPU-rendered full-frame surfaces.
+
+The build has been corrected to keep those callbacks disabled and force SDL's native accelerated `VITA gxm` renderer for the SDL window-texture path. If GXM is unavailable, the launcher now fails with the selected renderer in `ux0:data/ArcadeBlock/boot.log` instead of silently accepting the slow software route. The pygame_sdl2 build adds a reusable streaming texture presenter that uploads the original Pygame surface and lets GXM scale it to the 960x544 display, bypassing the extra CPU scale and window-surface blit. The launcher and embedded game bridge record periodic frame, event, draw/present and total game frame timings to help isolate any remaining hardware-specific bottleneck.
+
+Host regression coverage now checks the GXM environment settings and verifies that the slow software renderer is rejected while `VITA gxm` is accepted. This native renderer/presenter patch still needs a fresh Vita build and physical-device performance confirmation.
