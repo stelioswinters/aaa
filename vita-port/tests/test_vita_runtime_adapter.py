@@ -280,6 +280,27 @@ def main():
     ns["_show_boot_error"]("Startup failed", "synthetic window failure")
     assert len(pg.display_calls) == calls_before_error_panel
 
+    # On a real Vita, fail fast rather than silently accepting a CPU-bound
+    # software framebuffer if the accelerated GXM renderer is unavailable.
+    ns["_VITA_WINDOW_CREATION_FAILED"] = False
+    ns["_IS_VITA"] = True
+    ns["_original_set_mode"] = lambda *a, **k: object()
+    pg.display.get_renderer_name = lambda: "software"
+    try:
+        ns["_vita_set_mode"]((960, 544), 0)
+    except RuntimeError as exc:
+        assert "requires the accelerated VITA gxm renderer" in str(exc)
+    else:
+        raise AssertionError("Slow software framebuffer was accepted on Vita")
+    assert ns["_VITA_WINDOW_CREATION_FAILED"] is True
+
+    # The native GXM renderer is the only accepted Vita presentation backend.
+    ns["_VITA_WINDOW_CREATION_FAILED"] = False
+    pg.display.get_renderer_name = lambda: "VITA gxm"
+    assert ns["_vita_set_mode"]((960, 544), 0) is not None
+    assert ns["_VITA_WINDOW_CREATION_FAILED"] is False
+    ns["_IS_VITA"] = False
+
     # Signed Pygame 16-bit audio sizes are translated for SDL's native API.
     pg.mixer.pre_init(44100, -16, 2, 512)
     assert pg.mixer.pre_init_args == (44100, 0x8010, 2, 512)
