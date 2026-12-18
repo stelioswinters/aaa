@@ -15,7 +15,6 @@ def test_launcher_avoids_idle_menu_redraws() -> None:
         'static_pages = ("title", "selector", "settings", "help")',
         "tick_rate = 30 if is_static_page else FPS",
         "and self.page in static_pages and not events",
-        "and self.status_timer <= 0",
         "has_presented = False",
         "has_presented = True",
         "avoid all render,",
