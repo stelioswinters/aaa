@@ -78,6 +78,6 @@ The device report still indicates a one-core bottleneck at 0-1 FPS after Build #
 
 The next performance candidate adds three rotating GXM streaming textures and per-renderer scene tracking. A linker-wrapped `sceGxmEndScene` hook captures the GXM context that submitted the latest scene. Before a slot is reused, the presenter finishes the renderer context and clears the three completed scene markers. This avoids overwriting the single texture used by the prior build while the GPU may still be sampling it, and avoids redundant context fences after a global finish.
 
-The presenter keeps the DMA upload and CPU fallback. Static menu pages reuse the already-uploaded GPU texture while idle, including a full draw fallback before the first texture exists. Vita icon and LiveArea assets share one uniform 4x4 colored block mark, and the in-game wordmark uses the taller condensed font.
+The presenter keeps the DMA upload and CPU fallback. Static menu pages keep the last submitted framebuffer displayed and skip all rendering while idle, with an unconditional first draw. Vita icon and LiveArea assets share one uniform 4x4 colored block mark, and the in-game wordmark uses the taller condensed font.
 
-Build #106 is the current automated native build attempt. Do not mark the candidate hardware-validated until installation, repeated redraw, and active gameplay are measured on the Vita. The 0-1 FPS report remains unresolved until real device timing confirms the result.
+Build #108 is the current automated native build attempt. Do not mark the candidate hardware-validated until installation, repeated redraw, and active gameplay are measured on the Vita. The 0-1 FPS report remains unresolved until real device timing confirms the result.
