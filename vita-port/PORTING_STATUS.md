@@ -162,7 +162,7 @@ The native presenter now allocates three streaming textures and rotates uploads 
 
 The existing DMA path, source cache writeback, safe source and texture lock release, and CPU-upload fallback are retained. The idle launcher now leaves its last submitted framebuffer on display without any repeated GXM presents. It always performs the first full draw before it can enter the idle-skip path.
 
-The triple-texture and scene-capture changes are guarded by `test_vita_triple_buffer_patch.py`. The first idle frame, zero-render static-menu polling, shared 4x4 LiveArea/bubble logo, and taller wordmark are covered by `test_vita_render_optimizations.py`. Build #115 is the current native build attempt. This is a pipeline optimization, not an on-device FPS claim. Active gameplay performance still requires measuring a real cartridge on the Vita.
+The triple-texture and scene-capture changes are guarded by `test_vita_triple_buffer_patch.py`. The first idle frame, zero-render static-menu polling, shared 4x4 LiveArea/bubble logo, and taller wordmark are covered by `test_vita_render_optimizations.py`. Build #117 is the current native build attempt. This is a pipeline optimization, not an on-device FPS claim. Active gameplay performance still requires measuring a real cartridge on the Vita.
 
 
 ## December 18, 2026: final performance and release cleanup candidate
@@ -187,3 +187,12 @@ The Build #91 title log showed 0.9 to 1.1 draw/present frames per second, with e
 The main loop now tracks both values separately: the animation delta remains capped at 50 ms, while status-message expiry uses the actual elapsed frame time. This allows the zero-render idle-menu path to engage after the message has genuinely expired. A regression test requires both the capped animation delta and the real elapsed timer delta. This is a targeted fix for the exact slow title-screen path in the supplied device log.
 
 Build #115 is the current native package attempt. The triple-texture GXM presenter, DMA upload, idle-menu skip, real-time status timer, and branding changes are all included. Do not claim a normal gameplay FPS until the built VPK has been installed and measured on the Vita.
+
+
+## December 18, 2026: keep static status banners on the submitted frame
+
+The slow title draw was also being retriggered by a visible status banner. Even though the banner text itself does not change, the main loop used the remaining status duration as a reason to redraw every frame. This could keep the 0-1 FPS path active while an audio warning remained visible.
+
+The launcher now decrements status duration with real elapsed time in the main loop, preserves the existing framebuffer while the banner remains visible, and redraws only once when the banner expires so it disappears. The animation delta remains capped at 50 ms. Regression coverage requires the real-time timer and the one-redraw expiry path, and rejects decrementing the status timer using the capped animation delta.
+
+Build #117 is the current automated native build attempt. It includes the static menu idle skip, status-banner behavior, DMA presenter, triple-texture GXM rotation, and updated branding.
