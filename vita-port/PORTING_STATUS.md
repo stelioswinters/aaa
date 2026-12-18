@@ -123,3 +123,12 @@ The embedded source bundle was inspected from the last successful VPK. Several g
 The first DMA presenter revision added `sceGxmFinish(data->gxm_context)` for every streaming texture lock. That is a full-context GPU completion wait on every presented game frame. Upstream SDL's Vita renderer only waits in this lock path for render-target textures; its streaming lock returns the texture backing memory directly, and its unlock path specifically avoids extra upload work. The custom streaming presenter now follows that behavior: it retains the render-target safety wait but does not force the entire GPU queue to finish before each ordinary streaming upload. This removes an unnecessary CPU/GPU serialization point while preserving the original SDL fallback behavior. CI now inspects the exact lock replacement and fails if a streaming-texture finish is reintroduced.
 
 This is a code-level performance correction, not a measured on-device FPS claim. The VPK built before this correction still contains the extra wait. A new native build is required, followed by physical Vita timing validation.
+
+
+## December 18, 2026: Fix startup crash from unbalanced GXM presenter locks
+
+The Build #86 device log identified a fatal redraw error: `pygame_sdl2.error: Surfaces must not be locked during blit`, raised on the next title-screen frame while blitting the background. Inspection of the generated `present_surface` method found two successful `SDL_LockSurface(source.surface)` calls followed by only one `SDL_UnlockSurface(source.surface)`. The persistent 960x544 Pygame framebuffer therefore retained a positive SDL lock count after its first presentation and crashed on the next redraw.
+
+The presenter now acquires the source surface lock exactly once and places all work after acquisition inside its matching `try/finally`, guaranteeing one unlock on successful and exceptional paths. The streaming texture lock now has its own `try/finally` and is always released even if cache or DMA work raises.
+
+Build-time guards reject any generated presenter that has more or fewer than one source-surface lock/unlock or one streaming-texture lock/unlock, or whose release is not protected by a matching `finally`. A dedicated `test_vita_presenter_patch.py` regression is part of CI. The next VPK must pass this native build and then be checked on the Vita for repeated frame redraw, title-to-selector navigation, cartridge launch, return to title, and reopen stability. The Build #86 package should not be used because it contains the unbalanced lock bug.
