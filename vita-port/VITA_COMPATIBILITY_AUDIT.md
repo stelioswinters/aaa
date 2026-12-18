@@ -84,3 +84,12 @@ GitHub Actions build #60 passed from commit `856fcf2df747c077dbc6ebe21af1186ccf4
 The native build verified the SDL 2.32.8 source archive checksum, compiled both patched Vita display files (`SDL_vitavideo.c` and `SDL_vitaframebuffer.c`), linked and installed `libSDL2.a`, linked `eboot.elf`, created the native `eboot.bin`, and passed VPK integrity and required-file validation. The artifact extracted and independently passed its SHA-256 check, ZIP CRC validation, 370-entry duplicate-path check, SFO/title-ID check, SELF header and embedded ELF checks, and required runtime/source/font/module checks.
 
 Physical PS Vita launch and gameplay remain unverified. Keep hardware acceptance open until the user confirms the new package starts on the device.
+
+
+## 0–1 FPS diagnosis and GXM rendering path, December 18, 2026
+
+The previous bootable build had enabled SDL's direct Vita window-framebuffer callbacks. The upstream SDL2 Vita driver itself keeps these disabled and comments that they cause high-framerate problems. The callbacks expose a CDRAM screen buffer directly to software rendering, so ArcadeBlock's CPU-drawn full-frame content was being written into a graphics-memory display surface.
+
+The next build restores the upstream disabled state and forces the SDL native `VITA gxm` accelerated renderer for SDL's window-texture framebuffer route. That route keeps the Pygame surface in normal memory, uploads it as a texture and uses GXM for the final presentation. A reusable pygame_sdl2 streaming-texture presenter now bypasses ArcadeBlock's CPU scale and extra full-screen blit. The boot shim logs the active renderer and refuses any non-GXM fallback. The game loop also logs periodic `[VITA PERF GAME]` measurements for total frame time and presentation time, while the launcher logs event and draw/present time.
+
+Host tests cover renderer selection and fallback rejection. The performance fix is source-complete but not yet build- or hardware-verified in this entry; retain the hardware FPS acceptance step until the new package is run on the console.
