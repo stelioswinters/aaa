@@ -3086,8 +3086,10 @@ class ArcadeBlockApp:
         while self.running:
             is_static_page = sys.platform == "vita" and self.page in static_pages
             tick_rate = 30 if is_static_page else FPS
-            dt = min(0.05, self.clock.tick(tick_rate) / 1000.0)
+            real_dt = max(0.0, self.clock.tick(tick_rate) / 1000.0)
+            dt = min(0.05, real_dt)
             self.frame_dt = dt
+            self.real_frame_dt = real_dt
             event_started = time.perf_counter()
             events = self.pg.event.get()
             for event in events:
