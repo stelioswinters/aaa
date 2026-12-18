@@ -463,7 +463,7 @@ ds = display.read_text()
 imports_anchor = """from libc.stdlib cimport calloc, free
 from pygame_sdl2.locals import SRCALPHA, GL_SWAP_CONTROL
 """
-imports_replacement = """from libc.stdlib cimport calloc, free
+imports_replacement = '''from libc.stdlib cimport calloc, free
 from libc.stdint cimport uintptr_t
 from pygame_sdl2.locals import SRCALPHA, GL_SWAP_CONTROL
 import time
@@ -486,7 +486,6 @@ cdef int _vita_present_stats_last_pitch = 0
 cdef int _vita_present_stats_last_source_pitch = 0
 cdef int _vita_present_stats_last_bytes = 0
 
-""" + """
 cdef extern from "psp2/kernel/dmac.h":
     int sceDmacMemcpy(void *dst, const void *src, unsigned int size)
 
@@ -538,7 +537,7 @@ cdef extern from *:
     void vita_gxm_capture_begin()
     void *vita_gxm_capture_end()
     void vita_gxm_finish_scene(void *context)
-"""
+'''
 if "sceDmacMemcpy" not in ds:
     if imports_anchor not in ds:
         raise SystemExit("Could not locate pygame_sdl2 display imports for Vita DMA")
