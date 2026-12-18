@@ -128,36 +128,38 @@ if old not in source:
     raise SystemExit("Pinned SDL window-texture failure block changed")
 core.write_text(source.replace(old, new, 1))
 
-# Backport SDL's July 2026 Vita GXM cache invalidation fix. Streaming texture
-# memory is rewritten every frame, so invalidate the cached GXM binding.
+# Backport SDL's July 2026 Vita GXM cache invalidation fix to SDL 2.32.8.
+# SDL2's renderer stores private data in renderer->driverdata and returns int,
+# where zero means success. SDL3's corresponding source uses renderer->internal
+# and bool, so keep this patch explicitly matched to the pinned SDL2 ABI.
 import re
 renderer = root / "src/render/vitagxm/SDL_render_vita_gxm.c"
 rs = renderer.read_text()
 
 def patch_gxm_texture_function(source, name, return_type):
     pattern = re.compile(
-        r"static " + return_type + r" " + name + r"\([^;]*?\)\s*\{",
+        r"static " + return_type + r" " + name + r"\\([^;]*?\\)\\s*\\{",
         re.S,
     )
     match = pattern.search(source)
     if not match:
-        raise SystemExit("Could not locate SDL GXM function: " + name)
+        raise SystemExit("Could not locate SDL 2 GXM function: " + name)
     body_start = match.end()
-    body_end = source.find("\n}", body_start)
+    body_end = source.find("\\n}", body_start)
     if body_end < 0:
-        raise SystemExit("Could not find end of SDL GXM function: " + name)
+        raise SystemExit("Could not find end of SDL 2 GXM function: " + name)
     body = source[body_start:body_end]
-    declaration = "    VITA_GXM_RenderData *data = (VITA_GXM_RenderData *)renderer->internal;\n"
+    declaration = "    VITA_GXM_RenderData *data = (VITA_GXM_RenderData *)renderer->driverdata;\\n"
     if "VITA_GXM_RenderData *data" not in body:
-        body = "\n" + declaration + body
+        body = "\\n" + declaration + body
     if "data->drawstate.texture = NULL;" not in body:
-        if return_type == "bool":
-            position = body.rfind("    return true;")
+        if return_type == "int":
+            position = body.rfind("    return 0;")
             if position < 0:
-                raise SystemExit("Could not find successful return in " + name)
-            body = body[:position] + "    data->drawstate.texture = NULL;\n" + body[position:]
+                raise SystemExit("Could not find SDL2 success return in " + name)
+            body = body[:position] + "    data->drawstate.texture = NULL;\\n" + body[position:]
         else:
-            body += "\n    data->drawstate.texture = NULL;\n"
+            body += "\\n    data->drawstate.texture = NULL;\\n"
     return source[:body_start] + body + source[body_end:]
 
 for function_name in (
@@ -166,14 +168,14 @@ for function_name in (
     "VITA_GXM_UpdateTextureNV",
     "VITA_GXM_UnlockTexture",
 ):
-    return_type = "void" if function_name == "VITA_GXM_UnlockTexture" else "bool"
+    return_type = "void" if function_name == "VITA_GXM_UnlockTexture" else "int"
     rs = patch_gxm_texture_function(rs, function_name, return_type)
 
-destroy_anchor = """    texture->internal = NULL;
+destroy_anchor = """    texture->driverdata = NULL;
 }
 
 static void VITA_GXM_DestroyRenderer"""
-destroy_replacement = """    texture->internal = NULL;
+destroy_replacement = """    texture->driverdata = NULL;
     if (data->drawstate.texture == texture) {
         data->drawstate.texture = NULL;
     }
@@ -186,7 +188,7 @@ static void VITA_GXM_DestroyRenderer"""
 if destroy_anchor in rs:
     rs = rs.replace(destroy_anchor, destroy_replacement, 1)
 elif "if (data->drawstate.texture == texture)" not in rs:
-    raise SystemExit("Could not locate SDL GXM texture-destroy invalidation point")
+    raise SystemExit("Could not locate SDL2 GXM texture-destroy invalidation point")
 renderer.write_text(rs)
 PY
 
