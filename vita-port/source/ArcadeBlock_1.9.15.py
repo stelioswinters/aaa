@@ -3097,7 +3097,11 @@ class ArcadeBlockApp:
             # an unchanged full-resolution framebuffer on every idle tick.
             if (sys.platform == "vita" and self.page in static_pages
                     and not events and self.status_timer <= 0):
-                continue
+                cached_present = getattr(self.pg.display, "present_cached", None)
+                if callable(cached_present):
+                    dw, dh, ox, oy = self.viewport
+                    cached_present((ox, oy, dw, dh), PALETTE["bg"])
+                    continue
 
             draw_started = time.perf_counter()
             self.draw(dt)
