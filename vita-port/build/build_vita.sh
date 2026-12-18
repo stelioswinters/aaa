@@ -775,6 +775,39 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
             _vita_present_stats_cpu_fallback = 0
         return True
 
+    def present_cached_surface(self, dest=None, clear_color=(0, 0, 0)):
+        """Re-present the last uploaded texture without touching CPU pixels."""
+        cdef SDL_Rect dstrect
+        cdef SDL_Rect *dst_ptr = NULL
+        cdef Uint8 red
+        cdef Uint8 green
+        cdef Uint8 blue
+        cdef Uint8 alpha
+
+        if self.present_renderer == NULL or self.present_texture == NULL:
+            return False
+
+        if dest is not None:
+            dstrect.x = int(dest[0])
+            dstrect.y = int(dest[1])
+            dstrect.w = int(dest[2])
+            dstrect.h = int(dest[3])
+            dst_ptr = &dstrect
+
+        red = int(clear_color[0]) if len(clear_color) > 0 else 0
+        green = int(clear_color[1]) if len(clear_color) > 1 else 0
+        blue = int(clear_color[2]) if len(clear_color) > 2 else 0
+        alpha = int(clear_color[3]) if len(clear_color) > 3 else 255
+
+        if SDL_SetRenderDrawColor(self.present_renderer, red, green, blue, alpha):
+            raise error()
+        if SDL_RenderClear(self.present_renderer):
+            raise error()
+        if SDL_RenderCopy(self.present_renderer, self.present_texture, NULL, dst_ptr):
+            raise error()
+        SDL_RenderPresent(self.present_renderer)
+        return True
+
     def get_surface(self):
         return self.surface
 '''
@@ -823,6 +856,12 @@ def present_surface(Surface source, dest=None, clear_color=(0, 0, 0)):
     if main_window is None:
         return False
     return main_window.present_surface(source, dest, clear_color)
+
+
+def present_cached(dest=None, clear_color=(0, 0, 0)):
+    if main_window is None:
+        return False
+    return main_window.present_cached_surface(dest, clear_color)
 
 
 def get_renderer_name():
