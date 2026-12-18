@@ -795,6 +795,16 @@ unlock_at = method_replacement.index("SDL_UnlockSurface(source.surface)")
 finally_at = method_replacement.rfind("        finally:", try_at, unlock_at)
 if not (lock_at < try_at < finally_at < unlock_at):
     raise SystemExit("Vita source-surface unlock is not protected by the matching finally")
+texture_lock_at = method_replacement.index("SDL_LockTexture(")
+texture_try_at = method_replacement.index("                    try:", texture_lock_at)
+texture_unlock_at = method_replacement.index("SDL_UnlockTexture(self.present_texture)", texture_try_at)
+texture_finally_at = method_replacement.rfind("                    finally:", texture_try_at, texture_unlock_at)
+if method_replacement.count("SDL_LockTexture(") != 1:
+    raise SystemExit("Vita presenter must lock its streaming texture exactly once")
+if method_replacement.count("SDL_UnlockTexture(self.present_texture)") != 1:
+    raise SystemExit("Vita presenter must unlock its streaming texture exactly once")
+if not (texture_lock_at < texture_try_at < texture_finally_at < texture_unlock_at):
+    raise SystemExit("Vita streaming-texture unlock is not protected by the matching finally")
 
 module_anchor = """def get_surface():
     if main_window is None:
