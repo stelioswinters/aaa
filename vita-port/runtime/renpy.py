@@ -71,6 +71,10 @@ if _IS_VITA:
 _boot_note("ArcadeBlock Vita Python shim started")
 _boot_note("platform=" + sys.platform)
 _boot_note("app_home=" + APP_HOME)
+for _clock_name in ("CPU", "GPU", "BUS", "XBAR"):
+    _clock_value = os.environ.get("ARCADEBLOCK_VITA_" + _clock_name + "_MHZ")
+    if _clock_value:
+        _boot_note("Vita " + _clock_name + " clock=" + _clock_value + " MHz")
 
 
 _boot_note("Importing pygame_sdl2")
