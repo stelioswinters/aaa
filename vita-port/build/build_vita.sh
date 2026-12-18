@@ -401,7 +401,7 @@ linker_script.write_text(
 )
 link_flags = (
     'set_property(TARGET "${ELF}" APPEND_STRING PROPERTY LINK_FLAGS '
-    '" -Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/vita-sce-room.ld")\n'
+    '" -Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/vita-sce-room.ld -Wl,--wrap=sceGxmEndScene")\n'
 )
 insert_before = 'vita_create_self("${SELF}"\n'
 if insert_before not in cs:
@@ -446,9 +446,13 @@ window_replacement = """    cdef SDL_Window *window
     cdef public Surface surface
     cdef SDL_Renderer *present_renderer
     cdef SDL_Texture *present_texture
+    cdef SDL_Texture *present_textures[3]
+    cdef void *present_scene_contexts[3]
     cdef int present_texture_w
     cdef int present_texture_h
-    cdef Uint32 present_texture_format
+    cdef int present_texture_format
+    cdef int present_active_index
+    cdef int present_next_index
 """
 if window_anchor not in ds:
     raise SystemExit("Could not locate pygame_sdl2 Window fields")
@@ -488,6 +492,52 @@ cdef extern from "psp2/kernel/dmac.h":
 
 cdef extern from "psp2/compat.h":
     int sceCompatCache(int mode, void *addr, unsigned int size)
+
+cdef extern from *:
+    """
+    #include <psp2/gxm.h>
+
+    static int vita_gxm_capture_active = 0;
+    static SceGxmContext *vita_gxm_captured_context = NULL;
+
+    int __real_sceGxmEndScene(
+        SceGxmContext *context,
+        const SceGxmNotification *vertexNotification,
+        const SceGxmNotification *fragmentNotification
+    );
+
+    int __wrap_sceGxmEndScene(
+        SceGxmContext *context,
+        const SceGxmNotification *vertexNotification,
+        const SceGxmNotification *fragmentNotification
+    ) {
+        int result = __real_sceGxmEndScene(
+            context, vertexNotification, fragmentNotification);
+        if (result >= 0 && vita_gxm_capture_active) {
+            vita_gxm_captured_context = context;
+        }
+        return result;
+    }
+
+    static void vita_gxm_capture_begin(void) {
+        vita_gxm_captured_context = NULL;
+        vita_gxm_capture_active = 1;
+    }
+
+    static void *vita_gxm_capture_end(void) {
+        vita_gxm_capture_active = 0;
+        return (void *)vita_gxm_captured_context;
+    }
+
+    static void vita_gxm_finish_scene(void *context) {
+        if (context != NULL) {
+            sceGxmFinish((SceGxmContext *)context);
+        }
+    }
+    """
+    void vita_gxm_capture_begin()
+    void *vita_gxm_capture_end()
+    void vita_gxm_finish_scene(void *context)
 """
 if "sceDmacMemcpy" not in ds:
     if imports_anchor not in ds:
@@ -500,9 +550,14 @@ init_anchor = """        self.create_flags = flags
 init_replacement = """        self.create_flags = flags
         self.present_renderer = NULL
         self.present_texture = NULL
+        for i in range(3):
+            self.present_textures[i] = NULL
+            self.present_scene_contexts[i] = NULL
         self.present_texture_w = 0
         self.present_texture_h = 0
         self.present_texture_format = SDL_PIXELFORMAT_UNKNOWN
+        self.present_active_index = -1
+        self.present_next_index = 0
 
         # If we do not get the AVOID_GL hint, we always create a GL-compatible
 """
@@ -543,9 +598,19 @@ destroy_anchor = """        if self.gl_context != NULL:
 
         if self.surface:
 """
-destroy_replacement = """        if self.present_texture != NULL:
-            SDL_DestroyTexture(self.present_texture)
-            self.present_texture = NULL
+destroy_replacement = """        cdef int i
+        for i in range(3):
+            if self.present_scene_contexts[i] != NULL:
+                vita_gxm_finish_scene(self.present_scene_contexts[i])
+                break
+        for i in range(3):
+            if self.present_textures[i] != NULL:
+                SDL_DestroyTexture(self.present_textures[i])
+                self.present_textures[i] = NULL
+            self.present_scene_contexts[i] = NULL
+        self.present_texture = NULL
+        self.present_active_index = -1
+        self.present_next_index = 0
 
         if self.gl_context != NULL:
             SDL_GL_DeleteContext(self.gl_context)
@@ -604,6 +669,9 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
         cdef double stage_ms
         cdef int frames
         cdef double elapsed
+        cdef int target_index
+        cdef int i
+        cdef void *scene_context
 
         if self.gl_context != NULL:
             return False
@@ -619,23 +687,56 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
             return False
         pixel_format = source.surface.format.format
 
-        if (self.present_texture == NULL or
+        if (self.present_textures[0] == NULL or
                 self.present_texture_w != width or
                 self.present_texture_h != height or
                 self.present_texture_format != pixel_format):
-            if self.present_texture != NULL:
-                SDL_DestroyTexture(self.present_texture)
-                self.present_texture = NULL
-            self.present_texture = SDL_CreateTexture(
-                self.present_renderer, pixel_format,
-                SDL_TEXTUREACCESS_STREAMING, width, height)
-            if self.present_texture == NULL:
-                raise error()
-            if SDL_SetTextureBlendMode(self.present_texture, SDL_BLENDMODE_NONE):
-                raise error()
+            # Finish the renderer once before destroying any textures it may
+            # still be sampling. All three texture slots share this GXM
+            # context, so one finish retires every outstanding scene.
+            for i in range(3):
+                if self.present_scene_contexts[i] != NULL:
+                    vita_gxm_finish_scene(self.present_scene_contexts[i])
+                    break
+            for i in range(3):
+                if self.present_textures[i] != NULL:
+                    SDL_DestroyTexture(self.present_textures[i])
+                    self.present_textures[i] = NULL
+                self.present_scene_contexts[i] = NULL
+            self.present_texture = NULL
+            self.present_active_index = -1
+            self.present_next_index = 0
+
+            for i in range(3):
+                self.present_textures[i] = SDL_CreateTexture(
+                    self.present_renderer, pixel_format,
+                    SDL_TEXTUREACCESS_STREAMING, width, height)
+                if self.present_textures[i] == NULL:
+                    for i in range(3):
+                        if self.present_textures[i] != NULL:
+                            SDL_DestroyTexture(self.present_textures[i])
+                            self.present_textures[i] = NULL
+                    raise error()
+                if SDL_SetTextureBlendMode(
+                        self.present_textures[i], SDL_BLENDMODE_NONE):
+                    for i in range(3):
+                        if self.present_textures[i] != NULL:
+                            SDL_DestroyTexture(self.present_textures[i])
+                            self.present_textures[i] = NULL
+                    raise error()
+
             self.present_texture_w = width
             self.present_texture_h = height
             self.present_texture_format = pixel_format
+
+        target_index = self.present_next_index
+        scene_context = self.present_scene_contexts[target_index]
+        if scene_context != NULL:
+            # Do not overwrite a texture still being sampled by GXM. Other
+            # texture slots remain in flight so CPU upload overlaps GPU work.
+            vita_gxm_finish_scene(scene_context)
+            self.present_scene_contexts[target_index] = NULL
+        self.present_texture = self.present_textures[target_index]
 
         if dest is not None:
             dstrect.x = int(dest[0])
@@ -717,7 +818,14 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
         if SDL_RenderCopy(self.present_renderer, self.present_texture, NULL, dst_ptr):
             raise error()
         t_copy_end = time.perf_counter()
+        vita_gxm_capture_begin()
         SDL_RenderPresent(self.present_renderer)
+        scene_context = vita_gxm_capture_end()
+        if scene_context == NULL:
+            raise RuntimeError("Vita GXM did not report the completed presenter scene")
+        self.present_scene_contexts[target_index] = scene_context
+        self.present_active_index = target_index
+        self.present_next_index = (target_index + 1) % 3
         t_present_end = time.perf_counter()
 
         if _vita_present_stats_start <= 0.0:
@@ -783,9 +891,11 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
         cdef Uint8 green
         cdef Uint8 blue
         cdef Uint8 alpha
+        cdef void *scene_context
 
-        if self.present_renderer == NULL or self.present_texture == NULL:
+        if self.present_renderer == NULL or self.present_active_index < 0:
             return False
+        self.present_texture = self.present_textures[self.present_active_index]
 
         if dest is not None:
             dstrect.x = int(dest[0])
@@ -805,7 +915,12 @@ method_replacement = '''    def present_surface(self, Surface source, dest=None,
             raise error()
         if SDL_RenderCopy(self.present_renderer, self.present_texture, NULL, dst_ptr):
             raise error()
+        vita_gxm_capture_begin()
         SDL_RenderPresent(self.present_renderer)
+        scene_context = vita_gxm_capture_end()
+        if scene_context == NULL:
+            raise RuntimeError("Vita GXM did not report the cached presenter scene")
+        self.present_scene_contexts[self.present_active_index] = scene_context
         return True
 
     def get_surface(self):
